@@ -1,0 +1,462 @@
+"use client";
+
+import { useState, useEffect, useRef } from "react";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import {
+  Copy,
+  Check,
+  Sparkles,
+  ArrowLeft,
+  ArrowRight,
+  Layers,
+  FileText,
+  AlertCircle,
+  MessageSquare,
+} from "lucide-react";
+import { RegistrationTicks } from "./BrandMark";
+import { LeadAnchorText } from "./LeadAnchorText";
+import { RecallGate } from "./RecallGate";
+import { getZoneLabels } from "../lib/presets";
+
+export function StudyPlate({
+  course,
+  topic,
+  topicIndex,
+  topicCount,
+  markStatus,
+  calibration,
+  highlightedFormulaIdx,
+  onMark,
+  onPrevTopic,
+  onNextTopic,
+  onSwitchToQuiz,
+  onExplainSimpler,
+  explainState,
+  onAskAboutFormula,
+  onVerifyWorking,
+  onToggleLayout,
+}) {
+  const sysReduced = useReducedMotion();
+  const skipMotion = calibration.reducedMotion || sysReduced;
+
+  const [copiedIdx, setCopiedIdx] = useState(null);
+  const [deckStep, setDeckStep] = useState(0); // 0=Principle, 1=Formulas, 2=Invariants, 3=Proof
+  const [focusedZone, setFocusedZone] = useState(0);
+  const formulaRefs = useRef({});
+
+  // Smooth scroll to formula when a Tutor citation chip is clicked
+  useEffect(() => {
+    if (highlightedFormulaIdx == null) return;
+    const el = formulaRefs.current[highlightedFormulaIdx];
+    if (el) {
+      el.scrollIntoView({ behavior: skipMotion ? "auto" : "smooth", block: "center" });
+    }
+  }, [highlightedFormulaIdx, skipMotion]);
+
+  if (!course || !topic) {
+    return (
+      <div className="oris-plate relative rounded-[16px] border border-border p-8 text-center">
+        <p className="text-sm text-muted">Select a course or import notes to begin studying.</p>
+      </div>
+    );
+  }
+
+  const labels = getZoneLabels(calibration.preset);
+  const plateCode = `${course.name.toUpperCase().replace(/\s+/g, "-")}.${String(topicIndex + 1).padStart(2, "0")}`;
+  const statusLabel =
+    markStatus === "got" ? "MASTERED" : markStatus === "review" ? "FLAGGED" : "IN PROGRESS";
+
+  const isDeck = calibration.viewLayout === "deck";
+  const effectiveDeckStep = highlightedFormulaIdx != null ? 1 : deckStep;
+  const anchorsOn = calibration.readingAid === "anchors";
+  const aidClass =
+    calibration.readingAid === "focus_mask"
+      ? "oris-focus-mask"
+      : calibration.readingAid === "guide_rule"
+        ? "oris-guide-rule"
+        : "";
+
+  const copyFormula = async (formula, idx) => {
+    try {
+      await navigator.clipboard.writeText(formula);
+      setCopiedIdx(idx);
+      setTimeout(() => setCopiedIdx(null), 1500);
+    } catch {
+      // Clipboard unavailable
+    }
+  };
+
+  const zoneSteps = [
+    { key: "concept", short: "01 Principle" },
+    { key: "formulas", short: "02 Formulas" },
+    { key: "tips", short: "03 Invariants" },
+    { key: "proof", short: "04 Proof" },
+  ];
+
+  const showZone = (idx) => !isDeck || effectiveDeckStep === idx;
+
+  return (
+    <article
+      aria-label={`${course.name} — ${topic.title}`}
+      className={`oris-plate relative rounded-[16px] border border-border ${aidClass}`}
+    >
+      <RegistrationTicks />
+
+      {/* Architectural Title Block */}
+      <header className="border-b border-border px-5 py-4 sm:px-7 sm:py-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 font-mono text-[11px] uppercase tracking-[0.08em] text-muted">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span className="font-semibold text-accent">PLATE {plateCode}</span>
+            <span aria-hidden="true" className="text-border-strong">|</span>
+            <span className="tabular">
+              TOPIC {String(topicIndex + 1).padStart(2, "0")} OF{" "}
+              {String(topicCount).padStart(2, "0")}
+            </span>
+            <span aria-hidden="true" className="hidden text-border-strong sm:inline">|</span>
+            <span className="tabular hidden sm:inline">
+              {topic.formulas.length} FORMULAS · 1 PROOF
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span
+              className={`rounded-[6px] border px-2 py-0.5 text-[10px] font-semibold tracking-[0.08em] ${
+                markStatus === "got"
+                  ? "border-ink bg-ink text-bg"
+                  : markStatus === "review"
+                    ? "border-accent bg-accent/12 text-accent-linen"
+                    : "border-border bg-surface-subtle text-muted"
+              }`}
+            >
+              {statusLabel}
+            </span>
+
+            <button
+              type="button"
+              onClick={onToggleLayout}
+              title={isDeck ? "Switch to Unified Sheet View" : "Switch to Step Deck View"}
+              className="inline-flex items-center gap-1 rounded-[6px] border border-border bg-surface-subtle px-2 py-0.5 text-[10px] font-medium text-ink transition-colors hover:border-ink"
+            >
+              {isDeck ? <FileText size={11} /> : <Layers size={11} />}
+              <span>{isDeck ? "Sheet" : "Steps"}</span>
+            </button>
+          </div>
+        </div>
+
+        <h1
+          className="m-0 font-bold tracking-[-0.025em] text-ink"
+          style={{
+            fontSize: "clamp(1.45rem, 2.6vw, 2.15rem)",
+            lineHeight: 1.12,
+          }}
+        >
+          {topic.title}
+        </h1>
+
+        {Array.isArray(topic.sourceRefs) && topic.sourceRefs.length > 0 && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            {topic.sourceRefs.map((ref) => (
+              <span
+                key={ref}
+                className="rounded-[6px] border border-accent-rule/50 bg-surface-subtle px-2 py-0.5 font-mono text-[10px] text-accent-linen"
+              >
+                {ref}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* Step Deck Pager (active in Focus & Flow / Step Scaffolding or when toggled) */}
+        {isDeck && (
+          <nav
+            aria-label="Study step progression"
+            className="mt-4 grid grid-cols-4 gap-1.5 border-t border-border pt-3.5"
+          >
+            {zoneSteps.map((z, idx) => (
+              <button
+                key={z.key}
+                type="button"
+                onClick={() => setDeckStep(idx)}
+                className={`rounded-[8px] border px-2 py-1.5 text-left font-mono text-[10px] uppercase tracking-[0.06em] transition-colors ${
+                  deckStep === idx
+                    ? "border-ink bg-ink text-bg"
+                    : idx < deckStep
+                      ? "border-accent-rule/60 bg-accent/10 text-accent-linen"
+                      : "border-border bg-surface-subtle text-muted hover:text-ink"
+                }`}
+              >
+                <span className="block truncate">{z.short}</span>
+              </button>
+            ))}
+          </nav>
+        )}
+      </header>
+
+      {/* Specification Zones */}
+      <div className="divide-y divide-border">
+        <AnimatePresence mode="wait">
+          {/* ZONE 1: PRINCIPLE */}
+          {showZone(0) && (
+            <motion.section
+              key={`${topic.id}-z0`}
+              initial={skipMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
+              data-focused={focusedZone === 0}
+              onClick={() => setFocusedZone(0)}
+              className="oris-focus-block px-5 py-5 sm:px-7 sm:py-6"
+            >
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="m-0 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+                  {labels.concept}
+                </h2>
+                <button
+                  type="button"
+                  onClick={onExplainSimpler}
+                  disabled={explainState.loading}
+                  className="inline-flex items-center gap-1.5 rounded-[8px] border border-border bg-surface-subtle px-2.5 py-1 text-xs font-medium text-ink transition-colors hover:border-ink disabled:opacity-50"
+                >
+                  <Sparkles size={12} className="text-accent" />
+                  <span>
+                    {explainState.loading ? "Reframing..." : "Explain in plain words"}
+                  </span>
+                </button>
+              </div>
+
+              <p className="oris-reading-prose m-0 text-ink">
+                <LeadAnchorText text={topic.concept} enabled={anchorsOn} />
+              </p>
+
+              {explainState.error && (
+                <div
+                  role="alert"
+                  className="mt-3.5 flex items-start gap-2 rounded-[10px] border border-accent-rule bg-surface-subtle p-3 text-xs text-accent-linen"
+                >
+                  <AlertCircle size={14} className="mt-0.5 shrink-0" />
+                  <span>{explainState.error}</span>
+                </div>
+              )}
+
+              {explainState.text && (
+                <div className="mt-4 rounded-[12px] border border-accent-rule/60 bg-surface-subtle p-4">
+                  <div className="mb-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-accent">
+                    Adapted Breakdown ({calibration.preset.replace("_", " ")})
+                  </div>
+                  <p className="oris-reading-prose m-0 whitespace-pre-wrap text-ink">
+                    {explainState.text}
+                  </p>
+                </div>
+              )}
+            </motion.section>
+          )}
+
+          {/* ZONE 2: FORMULA SPECIFICATION TABLE */}
+          {showZone(1) && (
+            <motion.section
+              key={`${topic.id}-z1`}
+              initial={skipMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
+              data-focused={focusedZone === 1}
+              onClick={() => setFocusedZone(1)}
+              className="oris-focus-block px-5 py-5 sm:px-7 sm:py-6"
+            >
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="m-0 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+                  {labels.formulas}
+                </h2>
+                <span className="tabular font-mono text-[10px] uppercase tracking-[0.06em] text-muted">
+                  {topic.formulas.length} entries
+                </span>
+              </div>
+
+              <div className="overflow-hidden rounded-[12px] border border-border">
+                <ul className="m-0 list-none divide-y divide-border p-0">
+                  {topic.formulas.map((formula, idx) => {
+                    const isFlashed = highlightedFormulaIdx === idx;
+                    return (
+                      <li
+                        key={idx}
+                        ref={(el) => {
+                          formulaRefs.current[idx] = el;
+                        }}
+                        className={`flex items-start justify-between gap-3 bg-surface px-3.5 py-3 ${
+                          isFlashed ? "citation-flash" : ""
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-start gap-3">
+                          <span className="tabular mt-0.5 shrink-0 font-mono text-[11px] font-semibold text-accent">
+                            F{idx + 1}
+                          </span>
+                          <code className="min-w-0 whitespace-pre-wrap break-words font-mono text-[13.5px] leading-[1.7] text-ink">
+                            {formula}
+                          </code>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onAskAboutFormula(formula, idx + 1)}
+                            title={`Ask Tutor to unpack F${idx + 1}`}
+                            aria-label={`Ask Tutor to unpack formula F${idx + 1}`}
+                            className="grid size-7 place-items-center rounded-[6px] text-muted transition-colors hover:bg-bg hover:text-ink"
+                          >
+                            <MessageSquare size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => copyFormula(formula, idx)}
+                            title="Copy formula"
+                            aria-label={`Copy formula F${idx + 1}`}
+                            className="grid size-7 place-items-center rounded-[6px] text-muted transition-colors hover:bg-bg hover:text-ink"
+                          >
+                            {copiedIdx === idx ? (
+                              <Check size={13} className="text-accent" />
+                            ) : (
+                              <Copy size={13} />
+                            )}
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            </motion.section>
+          )}
+
+          {/* ZONE 3: INVARIANTS & EXAM TRAPS */}
+          {showZone(2) && (
+            <motion.section
+              key={`${topic.id}-z2`}
+              initial={skipMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
+              data-focused={focusedZone === 2}
+              onClick={() => setFocusedZone(2)}
+              className="oris-focus-block px-5 py-5 sm:px-7 sm:py-6"
+            >
+              <h2 className="mb-3.5 mt-0 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+                {labels.tips}
+              </h2>
+
+              <ol className="m-0 list-none space-y-2.5 p-0">
+                {topic.tips.map((tip, idx) => (
+                  <li
+                    key={idx}
+                    className="flex items-start gap-3 border-l-2 border-accent-rule pl-3.5 py-0.5"
+                  >
+                    <span className="tabular mt-0.5 shrink-0 font-mono text-[11px] font-semibold text-accent">
+                      {String(idx + 1).padStart(2, "0")}
+                    </span>
+                    <p className="oris-reading-prose m-0 text-ink">
+                      <LeadAnchorText text={tip} enabled={anchorsOn} />
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </motion.section>
+          )}
+
+          {/* ZONE 4: WORKED PROOF + RECALL GATE */}
+          {showZone(3) && (
+            <motion.section
+              key={`${topic.id}-z3`}
+              initial={skipMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
+              data-focused={focusedZone === 3}
+              onClick={() => setFocusedZone(3)}
+              className="oris-focus-block px-5 py-5 sm:px-7 sm:py-6"
+            >
+              <div className="mb-3.5 flex items-center justify-between gap-2">
+                <h2 className="m-0 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+                  {labels.proof}
+                </h2>
+                <button
+                  type="button"
+                  onClick={onSwitchToQuiz}
+                  className="font-mono text-[11px] font-medium text-accent-linen hover:underline"
+                >
+                  Open full active-recall quiz →
+                </button>
+              </div>
+
+              <RecallGate
+                key={topic.id}
+                topic={topic}
+                markStatus={markStatus}
+                ledgerEquations={calibration.ledgerEquations}
+                reducedMotion={calibration.reducedMotion}
+                onMark={onMark}
+                onVerifyWorking={onVerifyWorking}
+              />
+            </motion.section>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* Plate Footer Controls */}
+      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface-subtle px-5 py-3.5 rounded-b-[16px] sm:px-7">
+        {isDeck ? (
+          <>
+            <button
+              type="button"
+              onClick={() =>
+                deckStep > 0 ? setDeckStep((s) => s - 1) : onPrevTopic()
+              }
+              className="inline-flex items-center gap-1.5 rounded-[9px] border border-border bg-surface px-3 py-2 text-xs font-medium text-ink transition-colors hover:border-ink"
+            >
+              <ArrowLeft size={14} />
+              <span>{deckStep > 0 ? "Previous Step" : "Previous Plate"}</span>
+            </button>
+            <span className="tabular font-mono text-[11px] text-muted">
+              Step {deckStep + 1} / 4
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                deckStep < 3 ? setDeckStep((s) => s + 1) : onNextTopic()
+              }
+              className="inline-flex items-center gap-1.5 rounded-[9px] bg-ink px-3.5 py-2 text-xs font-semibold text-bg transition-opacity hover:opacity-90"
+            >
+              <span>{deckStep < 3 ? "Next Step" : "Next Plate"}</span>
+              <ArrowRight size={14} />
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={onPrevTopic}
+              disabled={topicIndex <= 0}
+              className="inline-flex items-center gap-1.5 rounded-[9px] border border-border bg-surface px-3 py-2 text-xs font-medium text-ink transition-colors hover:border-ink disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ArrowLeft size={14} />
+              <span>Previous Plate</span>
+            </button>
+
+            <span className="tabular hidden font-mono text-[11px] text-muted sm:inline">
+              {course.name} · {String(topicIndex + 1).padStart(2, "0")}/
+              {String(topicCount).padStart(2, "0")}
+            </span>
+
+            <button
+              type="button"
+              onClick={onNextTopic}
+              disabled={topicIndex >= topicCount - 1}
+              className="inline-flex items-center gap-1.5 rounded-[9px] bg-ink px-3.5 py-2 text-xs font-semibold text-bg transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <span>Next Plate</span>
+              <ArrowRight size={14} />
+            </button>
+          </>
+        )}
+      </footer>
+    </article>
+  );
+}

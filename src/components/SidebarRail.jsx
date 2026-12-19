@@ -1,0 +1,289 @@
+"use client";
+
+import {
+  FileUp,
+  Plus,
+  Trash2,
+  X,
+  HardDrive,
+  FileText,
+  RotateCcw,
+} from "lucide-react";
+import { BrandMark } from "./BrandMark";
+import { MasteryMatrix } from "./MasteryMatrix";
+
+export function SidebarRail({
+  courses,
+  activeCourse,
+  activeTopicId,
+  marks,
+  totalTopics,
+  masteredCount,
+  flaggedCount,
+  drillFlaggedOnly,
+  onToggleDrillFlagged,
+  onSelectCourse,
+  onSelectTopic,
+  onOpenImport,
+  onOpenAddCourse,
+  onRemoveCourse,
+  hiddenBuiltinCount,
+  onRestoreBuiltins,
+  pinnedSources,
+  onUnpinSource,
+  mobileOpen,
+  onCloseMobile,
+}) {
+  const masteryPct = totalTopics > 0 ? Math.round((masteredCount / totalTopics) * 100) : 0;
+
+  const railContent = (
+    <div className="flex h-full flex-col bg-surface-subtle">
+      {/* Brand Header */}
+      <div className="flex items-center justify-between border-b border-border px-4 py-3.5">
+        <div className="flex items-center gap-2.5">
+          <BrandMark size={26} />
+          <div>
+            <div className="text-sm font-bold tracking-[-0.02em] text-ink">Oris</div>
+            <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted">
+              Study Workbench
+            </div>
+          </div>
+        </div>
+        {mobileOpen && (
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            aria-label="Close syllabus sidebar"
+            className="grid size-8 place-items-center rounded-lg border border-border bg-surface text-muted hover:text-ink lg:hidden"
+          >
+            <X size={16} />
+          </button>
+        )}
+      </div>
+
+      {/* Scrollable Body */}
+      <div className="flex-1 space-y-6 overflow-y-auto px-4 py-4">
+        {/* Telemetry Progress */}
+        <div className="rounded-[12px] border border-border bg-surface p-3">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted">
+              Mastery
+            </span>
+            <span className="tabular font-mono text-xs font-semibold text-ink">
+              {masteredCount}/{totalTopics} ({masteryPct}%)
+            </span>
+          </div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border/70">
+            <div
+              className="h-full origin-left bg-ink transition-transform duration-200"
+              style={{ transform: `scaleX(${totalTopics > 0 ? masteredCount / totalTopics : 0})` }}
+            />
+          </div>
+          <div className="mt-2.5 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-muted">
+            <HardDrive size={11} className="text-accent" />
+            <span>Local cache active · 0 KB</span>
+          </div>
+        </div>
+
+        {/* Courses List */}
+        <section aria-label="Courses" className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-muted">
+              Courses ({courses.length})
+            </span>
+            <button
+              type="button"
+              onClick={onOpenAddCourse}
+              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.06em] text-accent-linen hover:bg-accent/10"
+            >
+              <Plus size={12} />
+              New
+            </button>
+          </div>
+
+          <ul className="m-0 list-none space-y-1 p-0">
+            {courses.map((course) => {
+              const isSelected = activeCourse?.id === course.id;
+              const done = course.topics.filter((t) => marks[t.id] === "got").length;
+              return (
+                <li key={course.id} className="group flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectCourse(course.id);
+                      onCloseMobile?.();
+                    }}
+                    className={`flex min-w-0 flex-1 items-center justify-between gap-2 rounded-[10px] border px-2.5 py-2 text-left transition-colors ${
+                      isSelected
+                        ? "border-ink bg-ink text-bg"
+                        : "border-transparent bg-transparent text-ink hover:border-border hover:bg-surface"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-[13px] font-semibold">
+                          {course.name}
+                        </span>
+                        {!course.builtin && (
+                          <span
+                            className={`shrink-0 rounded px-1 py-0.2 font-mono text-[9px] uppercase tracking-[0.06em] ${
+                              isSelected
+                                ? "bg-accent-rule/30 text-bg"
+                                : "bg-accent/12 text-accent-linen"
+                            }`}
+                          >
+                            Notes
+                          </span>
+                        )}
+                      </div>
+                      <div
+                        className={`truncate text-[11px] ${
+                          isSelected ? "text-bg/75" : "text-muted"
+                        }`}
+                      >
+                        {course.sub}
+                      </div>
+                    </div>
+                    <span
+                      className={`tabular shrink-0 font-mono text-[11px] ${
+                        isSelected ? "text-bg/85" : "text-muted"
+                      }`}
+                    >
+                      {done}/{course.topics.length}
+                    </span>
+                  </button>
+                  {!course.builtin && (
+                    <button
+                      type="button"
+                      onClick={() => onRemoveCourse(course.id)}
+                      aria-label={`Delete course ${course.name}`}
+                      title={`Delete ${course.name}`}
+                      className="grid size-7 shrink-0 place-items-center rounded-md text-muted opacity-70 hover:bg-surface hover:text-ink hover:opacity-100"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+
+          {hiddenBuiltinCount > 0 && (
+            <button
+              type="button"
+              onClick={onRestoreBuiltins}
+              className="mt-1 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-border-strong py-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-muted hover:text-ink"
+            >
+              <RotateCcw size={11} />
+              Restore {hiddenBuiltinCount} hidden course{hiddenBuiltinCount > 1 ? "s" : ""}
+            </button>
+          )}
+        </section>
+
+        {/* Active Course Plate Matrix */}
+        {activeCourse && activeCourse.topics.length > 0 && (
+          <div className="border-t border-border pt-4">
+            <MasteryMatrix
+              topics={activeCourse.topics}
+              activeTopicId={activeTopicId}
+              marks={marks}
+              onSelectTopic={(tid) => {
+                onSelectTopic(tid);
+                onCloseMobile?.();
+              }}
+              flaggedCount={flaggedCount}
+              drillFlaggedOnly={drillFlaggedOnly}
+              onToggleDrillFlagged={onToggleDrillFlagged}
+            />
+          </div>
+        )}
+
+        {/* Pinned Reference Notes */}
+        {pinnedSources.length > 0 && (
+          <section aria-label="Pinned notes" className="space-y-2 border-t border-border pt-4">
+            <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-muted">
+              Pinned Sources ({pinnedSources.length})
+            </span>
+            <ul className="m-0 list-none space-y-1.5 p-0">
+              {pinnedSources.map((src) => (
+                <li
+                  key={src.id}
+                  className="flex items-center justify-between gap-2 rounded-[8px] border border-border bg-surface px-2.5 py-2"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <FileText size={13} className="shrink-0 text-accent" />
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-medium text-ink">{src.filename}</div>
+                      <div className="tabular font-mono text-[10px] text-muted">
+                        {src.chunks.length} section{src.chunks.length === 1 ? "" : "s"} ·{" "}
+                        {src.charCount < 1000
+                          ? `${src.charCount} chars`
+                          : `${(src.charCount / 1000).toFixed(1)}k chars`}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onUnpinSource(src.id)}
+                    aria-label={`Remove pinned source ${src.filename}`}
+                    className="grid size-6 shrink-0 place-items-center rounded text-muted hover:bg-bg hover:text-ink"
+                  >
+                    <X size={13} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+
+      {/* Footer Primary Action: Import Notes */}
+      <div className="border-t border-border p-3.5">
+        <button
+          type="button"
+          onClick={() => {
+            onOpenImport();
+            onCloseMobile?.();
+          }}
+          className="flex w-full items-center justify-center gap-2 rounded-[10px] bg-ink px-3.5 py-2.5 text-xs font-semibold text-bg transition-opacity hover:opacity-90"
+        >
+          <FileUp size={15} />
+          <span>Import Lecture Notes</span>
+          <span className="ml-auto hidden rounded bg-bg/15 px-1.5 py-0.5 font-mono text-[10px] text-bg/85 sm:inline">
+            Ctrl+I
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      {/* Desktop persistent left rail */}
+      <aside
+        aria-label="Syllabus navigation"
+        className="hidden h-screen sticky top-0 w-[264px] shrink-0 border-r border-border lg:block"
+      >
+        {railContent}
+      </aside>
+
+      {/* Mobile slide-over drawer */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-50 flex lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Syllabus navigation drawer"
+        >
+          <div
+            className="fixed inset-0 bg-ink/35 backdrop-blur-[2px]"
+            onClick={onCloseMobile}
+          />
+          <div className="relative z-10 h-full w-[290px] max-w-[85vw] border-r border-border shadow-[var(--shadow-overlay)]">
+            {railContent}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
