@@ -1,16 +1,59 @@
-# React + Vite
+# Oris Study App — Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+An interactive AI-powered study workspace built with **React** and **Vite**, designed for managing courses, uploading study PDFs, and chatting with an AI study assistant.
 
-Currently, two official plugins are available:
+- **Live App:** [paradigm-frontend.vercel.app](https://paradigm-frontend.vercel.app)
+- **Backend API:** [TheTarnished1/Paradigm-backend](https://github.com/TheTarnished1/Paradigm-backend)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+---
 
-## React Compiler
+## Key Features
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- **Interactive Study Workspace:** Clean single-page interface for organizing courses, notes, and study sessions.
+- **AI Study Assistant:** Connects to the FastAPI backend (`/api/chat`) to explain concepts and execute structured course actions (`ADD_COURSE`, `REMOVE_COURSE`).
+- **Document Upload Flow:** Uploads PDF and text study materials (`/api/upload`) to ground assistant answers in your course content.
+- **Vercel API Proxy:** Routes frontend API calls cleanly via `vercel.json` and serverless proxy handlers in `api/`.
 
-## Expanding the ESLint configuration
+---
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## Tech Stack
+
+- **Framework:** React 19, Vite 8
+- **Language & Styling:** JavaScript (ES Modules), CSS
+- **Tooling & Deployment:** ESLint, Vercel
+
+---
+
+## Local Development
+
+```bash
+# Install dependencies
+npm install
+
+# Start development server
+npm run dev
+
+# Run linter
+npm run lint
+
+# Build for production
+npm run build
+```
+
+---
+
+## Project Structure
+
+```text
+.
+├── api/             # Serverless proxy routes for backend API calls
+├── public/          # Static public assets
+├── src/
+│   ├── App.jsx      # Main Oris Study App workspace & views
+│   ├── App.css      # Component styles
+│   ├── index.css    # Base styles & theme tokens
+│   └── main.jsx     # React entry point
+├── index.html       # App shell
+├── vercel.json      # Vercel routing & rewrites
+└── vite.config.js   # Vite build configuration
+```
