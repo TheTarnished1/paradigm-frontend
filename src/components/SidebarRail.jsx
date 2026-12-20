@@ -12,6 +12,7 @@ import {
   Clock,
   AlertTriangle,
   Share2,
+  Cloud,
 } from "lucide-react";
 import { BrandMark } from "./BrandMark";
 import { MasteryMatrix } from "./MasteryMatrix";
@@ -32,6 +33,9 @@ export function SidebarRail({
   onChangeExamDate,
   topWeakSpot,
   learnerMeta,
+  syncConnected,
+  syncStatus,
+  onOpenCloudSync,
   onSelectCourse,
   onSelectTopic,
   onOpenImport,
@@ -93,10 +97,29 @@ export function SidebarRail({
               style={{ transform: `scaleX(${totalTopics > 0 ? masteredCount / totalTopics : 0})` }}
             />
           </div>
-          <div className="mt-2.5 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-muted">
-            <HardDrive size={11} className="text-accent" />
-            <span>Local cache active · 0 KB</span>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              onOpenCloudSync?.();
+              onCloseMobile?.();
+            }}
+            className="mt-2.5 flex w-full items-center justify-between gap-1.5 rounded-[7px] border border-border bg-surface-subtle px-2 py-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-muted transition-colors hover:border-ink hover:text-ink"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              {syncConnected ? (
+                <Cloud size={11} className="text-accent" />
+              ) : (
+                <HardDrive size={11} className="text-accent" />
+              )}
+              <span>
+                {syncConnected
+                  ? syncStatus === "syncing"
+                    ? "Neon · Syncing..."
+                    : "Neon Cloud Synced"
+                  : "Local · Enable Sync"}
+              </span>
+            </span>
+          </button>
 
           {dueCount > 0 && (
             <button

@@ -140,3 +140,45 @@ export async function compileNotesDeck({ title, subtitle, text, maxTopics = 5 },
   }
   return payload;
 }
+
+export async function createCloudWorkspace(snapshot, signal) {
+  const res = await fetch(apiUrl("/api/workspace/create"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(snapshot || {}),
+    signal,
+  });
+  const payload = await parseJsonSafe(res);
+  if (!res.ok) throw new Error(extractError(res, payload));
+  return payload;
+}
+
+export async function pullCloudWorkspace({ workspaceId, syncToken }, signal) {
+  const res = await fetch(apiUrl("/api/workspace"), {
+    method: "GET",
+    headers: {
+      "X-Oris-Workspace-Id": workspaceId,
+      "X-Oris-Sync-Token": syncToken,
+    },
+    signal,
+  });
+  const payload = await parseJsonSafe(res);
+  if (!res.ok) throw new Error(extractError(res, payload));
+  return payload;
+}
+
+export async function pushCloudWorkspace({ workspaceId, syncToken }, snapshot, signal) {
+  const res = await fetch(apiUrl("/api/workspace"), {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Oris-Workspace-Id": workspaceId,
+      "X-Oris-Sync-Token": syncToken,
+    },
+    body: JSON.stringify(snapshot || {}),
+    signal,
+  });
+  const payload = await parseJsonSafe(res);
+  if (!res.ok) throw new Error(extractError(res, payload));
+  return payload;
+}

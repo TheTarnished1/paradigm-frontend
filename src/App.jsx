@@ -26,7 +26,12 @@ import {
   writeStorage,
   clearOrisStorage,
 } from "./lib/storage";
-import { sendTutorRequest } from "./lib/api";
+import {
+  sendTutorRequest,
+  createCloudWorkspace,
+  pullCloudWorkspace,
+  pushCloudWorkspace,
+} from "./lib/api";
 import { retrieveTopChunks } from "./lib/retriever";
 import {
   recordReviewSchedule,
@@ -67,6 +72,9 @@ const OnboardingModal = lazy(() =>
 );
 const PlateEditorModal = lazy(() =>
   import("./components/PlateEditorModal").then((m) => ({ default: m.PlateEditorModal }))
+);
+const CloudSyncModal = lazy(() =>
+  import("./components/CloudSyncModal").then((m) => ({ default: m.CloudSyncModal }))
 );
 
 const MODES = [
@@ -122,6 +130,15 @@ export default function App() {
   const [chatMessages, setChatMessages] = useState(() =>
     readStorage(STORAGE_KEYS.chat, [], (v) => Array.isArray(v))
   );
+  const [syncCreds, setSyncCreds] = useState(() =>
+    readStorage(
+      STORAGE_KEYS.syncCreds,
+      null,
+      (v) => v && typeof v === "object" && typeof v.workspaceId === "string"
+    )
+  );
+  const [syncStatus, setSyncStatus] = useState("idle"); // "idle" | "syncing" | "synced" | "error"
+  const [syncError, setSyncError] = useState("");
 
   // Merge active built-in courses + local plate overrides + custom/imported courses
   const courses = useMemo(() => {
@@ -162,6 +179,7 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [courseModalOpen, setCourseModalOpen] = useState(false);
   const [plateEditorOpen, setPlateEditorOpen] = useState(false);
+  const [cloudSyncOpen, setCloudSyncOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(() => {
     const seen = readStorage(STORAGE_KEYS.onboarded, false, (v) => typeof v === "boolean");
     return !seen;
@@ -291,6 +309,78 @@ export default function App() {
   useEffect(() => {
     writeStorage(STORAGE_KEYS.chat, chatMessages.slice(-24));
   }, [chatMessages]);
+
+  useEffect(() => {
+    if (syncCreds) {
+      writeStorage(STORAGE_KEYS.syncCreds, syncCreds);
+    } else {
+      try {
+        window.localStorage.removeItem(STORAGE_KEYS.syncCreds);
+      } catch {
+        // Ignore restricted storage
+      }
+    }
+  }, [syncCreds]);
+
+  const buildCloudSnapshot = useCallback(
+    () => ({
+      learnerMeta,
+      calibration,
+      examDates,
+      customCourses,
+      marks,
+      schedule,
+      plateOverrides,
+      mistakes,
+      pinnedSources,
+    }),
+    [
+      learnerMeta,
+      calibration,
+      examDates,
+      customCourses,
+      marks,
+      schedule,
+      plateOverrides,
+      mistakes,
+      pinnedSources,
+    ]
+  );
+
+  const syncWorkspaceId = syncCreds?.workspaceId || "";
+  const syncToken = syncCreds?.syncToken || "";
+
+  // Debounced auto-sync to Neon Lakebase Postgres when connected
+  useEffect(() => {
+    if (!syncWorkspaceId || !syncToken) return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setSyncStatus("syncing");
+      setSyncError("");
+      try {
+        const res = await pushCloudWorkspace(
+          { workspaceId: syncWorkspaceId, syncToken },
+          buildCloudSnapshot(),
+          controller.signal
+        );
+        setSyncStatus("synced");
+        setSyncCreds((prev) =>
+          prev ? { ...prev, lastSyncedAt: res.updated_at || new Date().toISOString() } : prev
+        );
+      } catch (err) {
+        if (err.name === "AbortError") return;
+        setSyncStatus("error");
+        setSyncError(err.message || "Auto-sync failed.");
+      }
+    }, 2500);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [syncWorkspaceId, syncToken, buildCloudSnapshot]);
 
   useEffect(() => {
     if (activeCourse && activeTopic) {
@@ -458,6 +548,7 @@ export default function App() {
       calibrationOpen ||
       courseModalOpen ||
       plateEditorOpen ||
+      cloudSyncOpen ||
       onboardingOpen;
 
     const onKeyDown = (e) => {
@@ -486,6 +577,7 @@ export default function App() {
         setCalibrationOpen(false);
         setCourseModalOpen(false);
         setPlateEditorOpen(false);
+        setCloudSyncOpen(false);
         setOnboardingOpen(false);
         setMobileNavOpen(false);
         setMobileTutorOpen(false);
@@ -517,6 +609,7 @@ export default function App() {
     calibrationOpen,
     courseModalOpen,
     plateEditorOpen,
+    cloudSyncOpen,
     onboardingOpen,
     handleNextTopic,
     handlePrevTopic,
@@ -796,8 +889,79 @@ export default function App() {
     showToast("Restored Oris semester backup.");
   };
 
+  const applyRemoteWorkspaceData = useCallback((d) => {
+    if (!d || typeof d !== "object") return;
+    if (d.marks && typeof d.marks === "object") setMarks(d.marks);
+    if (d.schedule && typeof d.schedule === "object") setSchedule(d.schedule);
+    if (Array.isArray(d.mistakes)) setMistakes(d.mistakes);
+    if (d.examDates && typeof d.examDates === "object") setExamDates(d.examDates);
+    if (d.plateOverrides && typeof d.plateOverrides === "object")
+      setPlateOverrides(d.plateOverrides);
+    if (Array.isArray(d.customCourses)) setCustomCourses(d.customCourses);
+    if (Array.isArray(d.pinnedSources)) setPinnedSources(d.pinnedSources);
+    if (d.calibration && typeof d.calibration === "object") {
+      setCalibration({ ...DEFAULT_CALIBRATION, ...d.calibration });
+    }
+    if (d.learnerMeta && typeof d.learnerMeta === "object") {
+      setLearnerMeta(d.learnerMeta);
+    }
+  }, []);
+
+  const handleEnableCloudSync = async () => {
+    const res = await createCloudWorkspace(buildCloudSnapshot());
+    setSyncCreds({
+      workspaceId: res.workspace_id,
+      syncToken: res.sync_token,
+      lastSyncedAt: res.updated_at || new Date().toISOString(),
+    });
+    setSyncStatus("synced");
+    setSyncError("");
+    showToast("Neon Cloud Sync enabled — copy your Sync Code for your other device.");
+  };
+
+  const handleConnectCloudSync = async ({ workspaceId, syncToken }) => {
+    const res = await pullCloudWorkspace({ workspaceId, syncToken });
+    applyRemoteWorkspaceData(res.data);
+    setSyncCreds({
+      workspaceId,
+      syncToken,
+      lastSyncedAt: res.updated_at || new Date().toISOString(),
+    });
+    setSyncStatus("synced");
+    setSyncError("");
+    showToast("Connected & synced from Neon Lakebase Postgres.");
+  };
+
+  const handlePushCloudNow = async () => {
+    if (!syncCreds) return;
+    setSyncStatus("syncing");
+    const res = await pushCloudWorkspace(syncCreds, buildCloudSnapshot());
+    setSyncCreds((prev) =>
+      prev ? { ...prev, lastSyncedAt: res.updated_at || new Date().toISOString() } : prev
+    );
+    setSyncStatus("synced");
+    setSyncError("");
+    showToast("Pushed workspace to Neon Postgres.");
+  };
+
+  const handlePullCloudNow = async () => {
+    if (!syncCreds) return;
+    setSyncStatus("syncing");
+    const res = await pullCloudWorkspace(syncCreds);
+    applyRemoteWorkspaceData(res.data);
+    setSyncCreds((prev) =>
+      prev ? { ...prev, lastSyncedAt: res.updated_at || new Date().toISOString() } : prev
+    );
+    setSyncStatus("synced");
+    setSyncError("");
+    showToast("Pulled latest workspace from Neon Postgres.");
+  };
+
   const handleResetAllData = () => {
     clearOrisStorage();
+    setSyncCreds(null);
+    setSyncStatus("idle");
+    setSyncError("");
     setMarks({});
     setSchedule({});
     setMistakes([]);
@@ -840,6 +1004,9 @@ export default function App() {
           }
           topWeakSpot={topCourseMistake}
           learnerMeta={learnerMeta}
+          syncConnected={Boolean(syncCreds?.workspaceId)}
+          syncStatus={syncStatus}
+          onOpenCloudSync={() => setCloudSyncOpen(true)}
           onSelectCourse={handleSelectCourse}
           onSelectTopic={(tid) => {
             setActiveTopicId(tid);
@@ -1270,6 +1437,27 @@ export default function App() {
             open={courseModalOpen}
             onClose={() => setCourseModalOpen(false)}
             onCreateCourse={addCourse}
+          />
+        )}
+
+        {cloudSyncOpen && (
+          <CloudSyncModal
+            open={cloudSyncOpen}
+            syncCreds={syncCreds}
+            syncStatus={syncStatus}
+            syncError={syncError}
+            onEnableSync={handleEnableCloudSync}
+            onConnectSyncCode={handleConnectCloudSync}
+            onPushNow={handlePushCloudNow}
+            onPullNow={handlePullCloudNow}
+            onDisconnect={() => {
+              setSyncCreds(null);
+              setSyncStatus("idle");
+              setSyncError("");
+              setCloudSyncOpen(false);
+              showToast("Disconnected from Neon Cloud Sync (local data kept).");
+            }}
+            onClose={() => setCloudSyncOpen(false)}
           />
         )}
       </Suspense>

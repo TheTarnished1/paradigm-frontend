@@ -16,6 +16,7 @@ export const STORAGE_KEYS = {
   onboarded: `oris.onboarded.v${STORAGE_VERSION}`,
   chat: `oris.chat.v${STORAGE_VERSION}`,
   nav: `oris.nav.v${STORAGE_VERSION}`,
+  syncCreds: `oris.sync.v${STORAGE_VERSION}`,
 };
 
 export function readStorage(key, fallback, validator) {
