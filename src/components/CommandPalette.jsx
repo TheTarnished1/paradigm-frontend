@@ -49,7 +49,7 @@ export function CommandPalette({
 
   const quickActions = [
     { id: "import", label: "Import Lecture Notes (PDF / TXT / Paste)", icon: FileUp, run: onOpenImport },
-    { id: "calibrate", label: "Calibrate Neurodivergent / Neurotypical Tutor", icon: Sliders, run: onOpenCalibration },
+    { id: "calibrate", label: "Calibrate Reading Surface & Tutor Style", icon: Sliders, run: onOpenCalibration },
     { id: "flagged", label: "Filter Flagged Review Plates", icon: Flag, run: onDrillFlagged },
   ].filter((a) => !q || a.label.toLowerCase().includes(q));
 

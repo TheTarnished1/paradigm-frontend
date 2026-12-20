@@ -137,7 +137,7 @@ export function StudyPlate({
             {
               step: "03",
               title: "Adapt Oris Tutor",
-              body: "Tune neurodivergent or neurotypical reading ergonomics, Socratic stance, and weak-spot tracking.",
+              body: "Tune your reading ergonomics, Socratic stance, and weak-spot tracking.",
             },
           ].map((item) => (
             <li

@@ -6,7 +6,7 @@ export const COGNITIVE_PRESETS = {
   deep_academic: {
     id: "deep_academic",
     label: "Deep Academic",
-    badge: "Neurotypical / Standard",
+    badge: "Full Analytical",
     shortTag: "DEEP ACADEMIC",
     summary: "Unified drafting plate, formal derivations, and full prerequisite links.",
     tutorSummary: "University lecturer cadence with formal notation, intuition, and boundary checks.",
@@ -27,7 +27,7 @@ export const COGNITIVE_PRESETS = {
   focus_flow: {
     id: "focus_flow",
     label: "Focus & Flow",
-    badge: "ADHD / Executive Pacing",
+    badge: "One Step at a Time",
     shortTag: "FOCUS & FLOW",
     summary: "One zone at a time, lead-clause anchors, and focus mask to stop wall-of-text freeze.",
     tutorSummary: "Bottom-line first, capped at ~110 words, max 3 numbered steps, ends with 1 micro-prompt.",
@@ -48,7 +48,7 @@ export const COGNITIVE_PRESETS = {
   lexical_clarity: {
     id: "lexical_clarity",
     label: "Lexical Clarity",
-    badge: "Dyslexia-Friendly Reading",
+    badge: "Easy Reading",
     shortTag: "LEXICAL CLARITY",
     summary: "Soft vellum plate, wider letter/word spacing, horizontal guide rule, zero glare.",
     tutorSummary: "Short active sentences (<=16 words), plain-word formula readouts, lookalike symbol alerts.",
@@ -69,7 +69,7 @@ export const COGNITIVE_PRESETS = {
   direct_literal: {
     id: "direct_literal",
     label: "Direct & Literal",
-    badge: "Autism / Zero Ambiguity",
+    badge: "Zero Ambiguity",
     shortTag: "DIRECT & LITERAL",
     summary: "Explicit specification labels, calm low-motion surface, zero vague metaphors.",
     tutorSummary: "No figurative analogies or filler. States exact definitions, validity domains, and line-level errors.",
@@ -90,7 +90,7 @@ export const COGNITIVE_PRESETS = {
   scaffolded_mastery: {
     id: "scaffolded_mastery",
     label: "Step Scaffolding",
-    badge: "Dyscalculia / Working Memory",
+    badge: "Guided Steps",
     shortTag: "STEP SCAFFOLD",
     summary: "Numbered ledger rows for worked proofs with highlighted signs and exponents.",
     tutorSummary: "Socratic checkpoints: Given + SI units -> Target formula -> First substitution. Audits signs & units.",
