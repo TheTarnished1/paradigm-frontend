@@ -12,6 +12,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { LedgerProof } from "./LeadAnchorText";
+import { RichAcademicText } from "./RichAcademicText";
 import { MISTAKE_TAGS } from "../lib/retention";
 
 export function RecallGate({
@@ -60,7 +61,7 @@ export function RecallGate({
         <div className="mb-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-accent-linen">
           Problem Statement
         </div>
-        <p className="oris-reading-prose m-0 text-ink">{topic.eg?.q}</p>
+        <RichAcademicText text={topic.eg?.q} className="oris-reading-prose text-ink" />
       </div>
 
       {/* Stage 1 & 2: Scratchpad + Hatch Shutter */}

@@ -13,6 +13,9 @@ import {
   AlertTriangle,
   Share2,
   Cloud,
+  BarChart3,
+  Printer,
+  Smartphone,
 } from "lucide-react";
 import { BrandMark } from "./BrandMark";
 import { MasteryMatrix } from "./MasteryMatrix";
@@ -36,6 +39,11 @@ export function SidebarRail({
   syncConnected,
   syncStatus,
   onOpenCloudSync,
+  onOpenAnalytics,
+  onOpenCheatSheet,
+  onOpenLegal,
+  canInstallPwa,
+  onInstallPwa,
   onSelectCourse,
   onSelectTopic,
   onOpenImport,
@@ -87,9 +95,24 @@ export function SidebarRail({
             <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted">
               Mastery
             </span>
-            <span className="tabular font-mono text-xs font-semibold text-ink">
-              {masteredCount}/{totalTopics} ({masteryPct}%)
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="tabular font-mono text-xs font-semibold text-ink">
+                {masteredCount}/{totalTopics} ({masteryPct}%)
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenAnalytics?.();
+                  onCloseMobile?.();
+                }}
+                aria-label="Open study analytics"
+                title="Study Analytics"
+                className="inline-flex items-center gap-1 rounded border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-[0.06em] text-accent-linen hover:border-ink hover:text-ink"
+              >
+                <BarChart3 size={10} />
+                <span>Stats</span>
+              </button>
+            </div>
           </div>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border/70">
             <div
@@ -256,6 +279,15 @@ export function SidebarRail({
                       <div className="flex shrink-0 items-center">
                         <button
                           type="button"
+                          onClick={() => onOpenCheatSheet?.(course)}
+                          aria-label={`Print formula sheet for ${course.name}`}
+                          title={`Printable Formula Sheet (${course.name})`}
+                          className="grid size-7 place-items-center rounded-md text-muted opacity-70 hover:bg-surface hover:text-ink hover:opacity-100"
+                        >
+                          <Printer size={12} />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => onExportCourseDeck(course)}
                           aria-label={`Export ${course.name} deck`}
                           title={`Share / export ${course.name} (.json)`}
@@ -319,13 +351,16 @@ export function SidebarRail({
               Pinned Sources ({pinnedSources.length})
             </span>
             <ul className="m-0 list-none space-y-1.5 p-0">
-              {pinnedSources.map((src) => (
+              {pinnedSources.map((src, sIdx) => (
                 <li
                   key={src.id}
                   className="flex items-center justify-between gap-2 rounded-[8px] border border-border bg-surface px-2.5 py-2"
                 >
                   <div className="flex min-w-0 items-center gap-2">
-                    <FileText size={13} className="shrink-0 text-accent" />
+                    <span className="shrink-0 rounded border border-accent-rule/60 bg-surface-subtle px-1 py-0.5 font-mono text-[9.5px] font-semibold text-accent">
+                      N{sIdx + 1}
+                    </span>
+                    <FileText size={12} className="shrink-0 text-muted" />
                     <div className="min-w-0">
                       <div className="truncate text-xs font-medium text-ink">{src.filename}</div>
                       <div className="tabular font-mono text-[10px] text-muted">
@@ -351,8 +386,18 @@ export function SidebarRail({
         )}
       </div>
 
-      {/* Footer Primary Action: Import Notes */}
-      <div className="border-t border-border p-3.5">
+      {/* Footer Primary Action: Import Notes + Optional PWA Install */}
+      <div className="space-y-2 border-t border-border p-3.5">
+        {canInstallPwa && (
+          <button
+            type="button"
+            onClick={onInstallPwa}
+            className="flex w-full items-center justify-center gap-2 rounded-[10px] border border-accent-rule bg-surface px-3.5 py-2 text-xs font-semibold text-accent-linen transition-colors hover:border-ink hover:text-ink"
+          >
+            <Smartphone size={14} />
+            <span>Install Studio App (Offline)</span>
+          </button>
+        )}
         <button
           type="button"
           onClick={() => {
@@ -367,6 +412,41 @@ export function SidebarRail({
             Ctrl+I
           </span>
         </button>
+
+        <div className="flex items-center justify-center gap-2 pt-0.5 font-mono text-[9.5px] uppercase tracking-[0.06em] text-muted">
+          <button
+            type="button"
+            onClick={() => {
+              onOpenLegal?.("terms");
+              onCloseMobile?.();
+            }}
+            className="hover:text-ink hover:underline"
+          >
+            Terms
+          </button>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            onClick={() => {
+              onOpenLegal?.("privacy");
+              onCloseMobile?.();
+            }}
+            className="hover:text-ink hover:underline"
+          >
+            Privacy
+          </button>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            onClick={() => {
+              onOpenLegal?.("ai");
+              onCloseMobile?.();
+            }}
+            className="hover:text-ink hover:underline"
+          >
+            AI Notice
+          </button>
+        </div>
       </div>
     </div>
   );

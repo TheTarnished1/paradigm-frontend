@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import {
   Sparkles,
   RotateCcw,
@@ -13,12 +13,22 @@ import {
   Play,
   Flag,
   FileUp,
+  Mic,
+  Zap,
 } from "lucide-react";
 import { RegistrationTicks } from "./BrandMark";
+import { RichAcademicText } from "./RichAcademicText";
 import { COGNITIVE_PRESETS } from "../lib/presets";
-import { sendTutorRequest } from "../lib/api";
-import { retrieveTopChunks } from "../lib/retriever";
+import { streamTutorRequest } from "../lib/api";
+import { namespaceSourceChunks, retrieveTopChunks } from "../lib/retriever";
 import { MISTAKE_TAGS } from "../lib/retention";
+
+const FeynmanPlate = lazy(() =>
+  import("./FeynmanPlate").then((m) => ({ default: m.FeynmanPlate }))
+);
+const FlashSprintPlate = lazy(() =>
+  import("./FlashSprintPlate").then((m) => ({ default: m.FlashSprintPlate }))
+);
 
 function formatTimer(seconds) {
   const mins = Math.floor(seconds / 60);
@@ -27,18 +37,28 @@ function formatTimer(seconds) {
 }
 
 export function QuizPlate({
+  courses,
   course,
   topic,
+  marks,
+  schedule,
+  mistakes,
+  examDates,
   calibration,
   pinnedSources,
   groundingMode,
   weakSpots,
+  initialSubTab = "recall",
+  initialExcerpt = "",
+  sprintFilterTag = null,
   onBackToPlate,
   onMark,
+  onGradeTopic,
   onLogMistake,
+  onRecordActivity,
   onOpenImport,
 }) {
-  const [quizTab, setQuizTab] = useState("recall"); // "recall" | "exam"
+  const [quizTab, setQuizTab] = useState(initialSubTab); // "recall" | "exam" | "feynman" | "sprint"
   const [stage, setStage] = useState("idle"); // "idle" | "loading" | "ready" | "checking" | "done" | "error"
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
@@ -60,7 +80,7 @@ export function QuizPlate({
   }, []);
 
   useEffect(() => {
-    if (!timerRunning || secondsLeft <= 0) return;
+    if (!timerRunning || secondsLeft <= 0) return undefined;
     const id = setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
@@ -78,17 +98,17 @@ export function QuizPlate({
       <article className="oris-plate relative rounded-[16px] border border-border px-6 py-8 sm:px-8">
         <RegistrationTicks />
         <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-accent">
-          ACTIVE RECALL &amp; TIMED EXAM
+          ACTIVE RECALL, FEYNMAN &amp; TIMED EXAM
         </div>
         <h1
           className="mt-2 mb-2 font-bold tracking-[-0.025em] text-ink"
           style={{ fontSize: "clamp(1.35rem, 2.3vw, 1.9rem)", lineHeight: 1.14 }}
         >
-          No study plates to quiz yet.
+          No study plates to drill yet.
         </h1>
         <p className="oris-reading-prose m-0 text-sm text-muted">
-          Import your lecture notes or create a course first, then drill individual plates or run
-          timed 6-mark past-question exams here.
+          Import your lecture notes or create a course first, then drill individual plates, run
+          Feynman teach-back checks, 5-minute sprints, or timed 6-mark past-question exams.
         </p>
         <button
           type="button"
@@ -103,7 +123,7 @@ export function QuizPlate({
   }
 
   const preset = COGNITIVE_PRESETS[calibration.preset] || COGNITIVE_PRESETS.deep_academic;
-  const allChunks = pinnedSources.flatMap((s) => s.chunks || []);
+  const allChunks = namespaceSourceChunks(pinnedSources);
   const activeGrounding =
     allChunks.length > 0 && groundingMode !== "syllabus"
       ? retrieveTopChunks(`${topic.title} ${topic.concept}`, allChunks, 4)
@@ -113,7 +133,8 @@ export function QuizPlate({
     preset: calibration.preset,
     density: calibration.density,
     stance: calibration.stance || "guided",
-    tone: calibration.tone || "blunt",
+    tone: calibration.tone || "natural",
+    voice_style: String(calibration.voiceStyle || "").trim().slice(0, 400),
     exam_format: calibration.examFormat || "theory",
     analogy_domain: calibration.analogyDomain || "none",
     custom_note: calibration.customNote || "",
@@ -128,17 +149,21 @@ export function QuizPlate({
 
     setStage("loading");
     setErrorMsg("");
+    setQuestion("");
     setFeedback("");
     setAnswer("");
     setLoggedTag("");
 
     try {
+      const focusFocus = initialExcerpt
+        ? ` Focus specifically on this highlighted passage: "${initialExcerpt.slice(0, 260)}".`
+        : "";
       const promptText =
         quizTab === "exam"
-          ? `Generate ONE rigorous university examination question (worth 6 marks) for ${course.name}: ${topic.title}. Include concrete numerical values or code trace and require step-by-step method + units. Output only the question.`
-          : `Generate one exam-style active recall question for ${course.name}: ${topic.title}. Include concrete numbers or a code trace where appropriate.`;
+          ? `Generate ONE rigorous university examination question (worth 6 marks) for ${course.name}: ${topic.title}.${focusFocus} Include concrete numerical values or code trace and require step-by-step method + units. Output only the question.`
+          : `Generate one exam-style active recall question for ${course.name}: ${topic.title}.${focusFocus} Include concrete numbers or a code trace where appropriate.`;
 
-      const res = await sendTutorRequest(
+      const res = await streamTutorRequest(
         {
           task: "quiz_generate",
           message: promptText,
@@ -148,6 +173,9 @@ export function QuizPlate({
           groundingMode: activeGrounding.length > 0 ? groundingMode : "syllabus",
           groundingChunks: activeGrounding,
           weakSpots,
+        },
+        {
+          onToken: (_tok, full) => setQuestion(full),
         },
         controller.signal
       );
@@ -188,9 +216,10 @@ export function QuizPlate({
     setTimerRunning(false);
     setStage("checking");
     setErrorMsg("");
+    setFeedback("");
 
     try {
-      const res = await sendTutorRequest(
+      const res = await streamTutorRequest(
         {
           task: quizTab === "exam" ? "exam_grade" : "quiz_evaluate",
           message: `Question:\n${question}\n\nStudent Working:\n${answer}\n\nReference worked pattern:\n${topic.eg?.a || ""}`,
@@ -201,10 +230,14 @@ export function QuizPlate({
           groundingChunks: activeGrounding,
           weakSpots,
         },
+        {
+          onToken: (_tok, full) => setFeedback(full),
+        },
         controller.signal
       );
       setFeedback(res.reply);
       setStage("done");
+      onRecordActivity?.("review", 2);
     } catch (err) {
       if (err.name === "AbortError") return;
       setErrorMsg(err.message || "Could not evaluate your answer.");
@@ -223,6 +256,79 @@ export function QuizPlate({
     setTimerRunning(false);
     setLoggedTag("");
   };
+
+  const subTabs = [
+    { id: "recall", label: "Plate Recall", icon: Sparkles },
+    { id: "exam", label: "Timed Exam", icon: Clock },
+    { id: "feynman", label: "Feynman Teach-Back", icon: Mic },
+    { id: "sprint", label: "5-Min Sprint", icon: Zap },
+  ];
+
+  // Sub-tabs with their own dedicated studio surfaces
+  if (quizTab === "feynman" || quizTab === "sprint") {
+    return (
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {subTabs.map((t) => {
+            const Icon = t.icon;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => switchTab(t.id)}
+                className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  quizTab === t.id
+                    ? "border-ink bg-ink text-bg"
+                    : "border-border bg-surface text-muted hover:border-border-strong hover:text-ink"
+                }`}
+              >
+                <Icon size={12} />
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <Suspense
+          fallback={
+            <div className="oris-plate rounded-[16px] border border-border p-8 text-center font-mono text-xs uppercase tracking-[0.08em] text-muted">
+              Loading drill module...
+            </div>
+          }
+        >
+          {quizTab === "feynman" ? (
+            <FeynmanPlate
+              key={topic.id}
+              course={course}
+              topic={topic}
+              calibration={calibration}
+              pinnedSources={pinnedSources}
+              groundingMode={groundingMode}
+              weakSpots={weakSpots}
+              onLogMistake={onLogMistake}
+              onMark={onMark}
+              onRecordActivity={onRecordActivity}
+              onBackToPlate={onBackToPlate}
+            />
+          ) : (
+            <FlashSprintPlate
+              courses={courses}
+              activeCourse={course}
+              marks={marks}
+              schedule={schedule}
+              mistakes={mistakes}
+              examDates={examDates}
+              initialFilterTag={sprintFilterTag}
+              onGradeTopic={onGradeTopic}
+              onLogMistake={onLogMistake}
+              onRecordActivity={onRecordActivity}
+              onExit={onBackToPlate}
+            />
+          )}
+        </Suspense>
+      </div>
+    );
+  }
 
   return (
     <article
@@ -260,31 +366,25 @@ export function QuizPlate({
           {topic.title}
         </h1>
 
-        {/* Sub-mode switch: Plate Recall vs Timed Exam Simulator */}
-        <div className="mt-3.5 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => switchTab("recall")}
-            className={`rounded-[8px] border px-3 py-1.5 text-xs font-semibold transition-colors ${
-              quizTab === "recall"
-                ? "border-ink bg-ink text-bg"
-                : "border-border bg-surface-subtle text-muted hover:text-ink"
-            }`}
-          >
-            Single-Plate Recall
-          </button>
-          <button
-            type="button"
-            onClick={() => switchTab("exam")}
-            className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-1.5 text-xs font-semibold transition-colors ${
-              quizTab === "exam"
-                ? "border-ink bg-ink text-bg"
-                : "border-border bg-surface-subtle text-muted hover:text-ink"
-            }`}
-          >
-            <Clock size={12} />
-            <span>Timed Exam &amp; Marking Scheme</span>
-          </button>
+        <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
+          {subTabs.map((t) => {
+            const Icon = t.icon;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => switchTab(t.id)}
+                className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  quizTab === t.id
+                    ? "border-ink bg-ink text-bg"
+                    : "border-border bg-surface-subtle text-muted hover:text-ink"
+                }`}
+              >
+                <Icon size={12} />
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
         </div>
 
         {activeGrounding.length > 0 && (
@@ -299,6 +399,15 @@ export function QuizPlate({
       </header>
 
       <div className="space-y-5 px-5 py-6 sm:px-7">
+        {initialExcerpt && stage === "idle" && (
+          <div className="rounded-[10px] border border-accent-rule/60 bg-surface-subtle px-3.5 py-2.5 text-xs text-ink">
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-accent">
+              Focused Excerpt:
+            </span>{" "}
+            &ldquo;{initialExcerpt.slice(0, 180)}&rdquo;
+          </div>
+        )}
+
         {errorMsg && (
           <div
             role="alert"
@@ -312,7 +421,6 @@ export function QuizPlate({
           </div>
         )}
 
-        {/* Idle / Setup State */}
         {(stage === "idle" || stage === "error") && quizTab === "recall" && (
           <div className="space-y-4">
             <p className="oris-reading-prose m-0 text-sm text-muted">
@@ -371,7 +479,7 @@ export function QuizPlate({
               </label>
             </div>
 
-            <div className="rounded-[12px] border border-border bg-surface-subtle p-4 space-y-3">
+            <div className="space-y-3 rounded-[12px] border border-border bg-surface-subtle p-4">
               <label
                 htmlFor="oris-past-question"
                 className="block font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-muted"
@@ -409,7 +517,7 @@ export function QuizPlate({
           </div>
         )}
 
-        {stage === "loading" && (
+        {stage === "loading" && !question && (
           <div className="rounded-[12px] border border-border bg-surface-subtle px-4 py-8 text-center">
             <div className="font-mono text-xs uppercase tracking-[0.08em] text-muted">
               Drafting calibrated question for {topic.title}...
@@ -417,7 +525,7 @@ export function QuizPlate({
           </div>
         )}
 
-        {["ready", "checking", "done"].includes(stage) && (
+        {(["ready", "checking", "done"].includes(stage) || (stage === "loading" && question)) && (
           <div className="space-y-4">
             <div className="rounded-[12px] border border-accent-rule/60 bg-surface-subtle p-4">
               <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -430,7 +538,7 @@ export function QuizPlate({
                   </span>
                 )}
               </div>
-              <div className="oris-reading-prose whitespace-pre-wrap text-ink">{question}</div>
+              <RichAcademicText text={question} className="oris-reading-prose text-ink" />
             </div>
 
             {quizTab === "exam" && !closedBook && stage === "ready" && (
@@ -488,7 +596,7 @@ export function QuizPlate({
               </div>
             )}
 
-            {stage === "checking" && (
+            {stage === "checking" && !feedback && (
               <div className="font-mono text-xs uppercase tracking-[0.08em] text-muted">
                 {quizTab === "exam"
                   ? "Grading against method, substitution, and units rubric..."
@@ -496,7 +604,7 @@ export function QuizPlate({
               </div>
             )}
 
-            {stage === "done" && feedback && (
+            {(stage === "done" || (stage === "checking" && feedback)) && (
               <div className="space-y-4">
                 <div className="rounded-[12px] border border-ink/20 bg-surface-subtle p-4">
                   <div className="mb-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-ink">
@@ -504,69 +612,72 @@ export function QuizPlate({
                       ? "Marking Scheme Breakdown"
                       : `Tutor Diagnostic (${preset.shortTag})`}
                   </div>
-                  <div className="oris-reading-prose whitespace-pre-wrap text-ink">{feedback}</div>
+                  <RichAcademicText text={feedback} className="oris-reading-prose text-ink" />
                 </div>
 
-                {/* 1-Click Mistake Ledger Logging */}
-                <div className="rounded-[10px] border border-border bg-surface p-3">
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
-                      <Flag size={11} className="text-accent" />
-                      <span>Missed marks? Log to Mistake Ledger (trains Tutor)</span>
-                    </span>
-                    {loggedTag && (
-                      <span className="font-mono text-[10px] font-semibold text-accent-linen">
-                        Logged: {loggedTag}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {MISTAKE_TAGS.map((tag) => (
+                {stage === "done" && (
+                  <>
+                    <div className="rounded-[10px] border border-border bg-surface p-3">
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
+                          <Flag size={11} className="text-accent" />
+                          <span>Missed marks? Log to Mistake Ledger (trains Tutor)</span>
+                        </span>
+                        {loggedTag && (
+                          <span className="font-mono text-[10px] font-semibold text-accent-linen">
+                            Logged: {loggedTag}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {MISTAKE_TAGS.map((tag) => (
+                          <button
+                            key={tag}
+                            type="button"
+                            onClick={() => {
+                              onLogMistake?.(tag, question.slice(0, 120));
+                              setLoggedTag(tag);
+                            }}
+                            className={`rounded-[7px] border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                              loggedTag === tag
+                                ? "border-accent bg-accent text-surface"
+                                : "border-border bg-surface-subtle text-ink hover:border-ink"
+                            }`}
+                          >
+                            {tag}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
-                        key={tag}
                         type="button"
-                        onClick={() => {
-                          onLogMistake?.(tag, question.slice(0, 120));
-                          setLoggedTag(tag);
-                        }}
-                        className={`rounded-[7px] border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                          loggedTag === tag
-                            ? "border-accent bg-accent text-surface"
-                            : "border-border bg-surface-subtle text-ink hover:border-ink"
-                        }`}
+                        onClick={generateQuestion}
+                        className="inline-flex items-center gap-1.5 rounded-[10px] bg-ink px-4 py-2.5 text-xs font-semibold text-bg transition-opacity hover:opacity-90"
                       >
-                        {tag}
+                        <RotateCcw size={13} />
+                        <span>Next Question</span>
                       </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={generateQuestion}
-                    className="inline-flex items-center gap-1.5 rounded-[10px] bg-ink px-4 py-2.5 text-xs font-semibold text-bg transition-opacity hover:opacity-90"
-                  >
-                    <RotateCcw size={13} />
-                    <span>Next Question</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onMark("got")}
-                    className="inline-flex items-center gap-1.5 rounded-[10px] border border-ink bg-surface px-3.5 py-2.5 text-xs font-semibold text-ink transition-colors hover:bg-ink hover:text-bg"
-                  >
-                    <Check size={13} />
-                    <span>Mark Plate Mastered</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onBackToPlate}
-                    className="inline-flex items-center gap-1.5 rounded-[10px] border border-border bg-surface px-3.5 py-2.5 text-xs font-medium text-muted transition-colors hover:border-ink hover:text-ink"
-                  >
-                    <ArrowLeft size={13} />
-                    <span>Back to Study Plate</span>
-                  </button>
-                </div>
+                      <button
+                        type="button"
+                        onClick={() => onMark("got")}
+                        className="inline-flex items-center gap-1.5 rounded-[10px] border border-ink bg-surface px-3.5 py-2.5 text-xs font-semibold text-ink transition-colors hover:bg-ink hover:text-bg"
+                      >
+                        <Check size={13} />
+                        <span>Mark Plate Mastered</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onBackToPlate}
+                        className="inline-flex items-center gap-1.5 rounded-[10px] border border-border bg-surface px-3.5 py-2.5 text-xs font-medium text-muted transition-colors hover:border-ink hover:text-ink"
+                      >
+                        <ArrowLeft size={13} />
+                        <span>Back to Study Plate</span>
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>

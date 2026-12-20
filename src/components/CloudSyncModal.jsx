@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Download,
   Unlink,
+  Trash2,
   AlertCircle,
   KeyRound,
 } from "lucide-react";
@@ -23,12 +24,15 @@ export function CloudSyncModal({
   onPushNow,
   onPullNow,
   onDisconnect,
+  onDeleteCloudWorkspace,
+  onOpenLegal,
   onClose,
 }) {
   const [codeInput, setCodeInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   if (!open) return null;
 
@@ -243,8 +247,63 @@ export function CloudSyncModal({
                   <span>Pull Cloud → Local</span>
                 </button>
               </div>
+
+              <div className="rounded-[10px] border border-border bg-surface-subtle p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
+                    Data Control &amp; Erasure
+                  </span>
+                  {!confirmDelete ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setConfirmDelete(true)}
+                      className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-accent-linen hover:underline disabled:opacity-50"
+                    >
+                      <Trash2 size={11} />
+                      <span>Delete Cloud Copy</span>
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setConfirmDelete(false)}
+                        className="rounded-[6px] border border-border bg-surface px-2 py-1 font-mono text-[10px] text-muted hover:text-ink"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => runAction(onDeleteCloudWorkspace)}
+                        className="rounded-[6px] bg-ink px-2.5 py-1 font-mono text-[10px] font-semibold text-bg hover:opacity-90 disabled:opacity-50"
+                      >
+                        {busy ? "Deleting..." : "Confirm Permanent Delete"}
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <p className="m-0 text-[11px] leading-relaxed text-muted">
+                  Permanently deletes your workspace and synced courses, notes, and logs from Neon
+                  Postgres while keeping your local browser copy intact.
+                </p>
+              </div>
             </>
           )}
+
+          <p className="m-0 text-[11px] leading-relaxed text-muted">
+            Cloud Sync is optional and linked only to your random Sync Code (no email required).{" "}
+            {onOpenLegal && (
+              <button
+                type="button"
+                onClick={() => onOpenLegal("privacy")}
+                className="font-medium text-accent-linen underline underline-offset-2 hover:text-ink"
+              >
+                Read Privacy Policy
+              </button>
+            )}
+          </p>
 
           {displayError && (
             <div

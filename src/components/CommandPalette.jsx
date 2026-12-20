@@ -1,7 +1,18 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { Search, FileUp, Sliders, Flag, X, ArrowRight } from "lucide-react";
+import {
+  Search,
+  FileUp,
+  Sliders,
+  Flag,
+  X,
+  ArrowRight,
+  BarChart3,
+  Zap,
+  Printer,
+  Cloud,
+} from "lucide-react";
 
 export function CommandPalette({
   open,
@@ -11,6 +22,10 @@ export function CommandPalette({
   onSelectTopic,
   onOpenImport,
   onOpenCalibration,
+  onOpenAnalytics,
+  onLaunchSprint,
+  onOpenCheatSheet,
+  onOpenCloudSync,
   onDrillFlagged,
 }) {
   const [query, setQuery] = useState("");
@@ -50,8 +65,12 @@ export function CommandPalette({
   const quickActions = [
     { id: "import", label: "Import Lecture Notes (PDF / TXT / Paste)", icon: FileUp, run: onOpenImport },
     { id: "calibrate", label: "Calibrate Reading Surface & Tutor Style", icon: Sliders, run: onOpenCalibration },
+    { id: "sprint", label: "Launch 5-Minute Exam Sprint", icon: Zap, run: onLaunchSprint },
+    { id: "analytics", label: "Open Study Analytics & Readiness", icon: BarChart3, run: onOpenAnalytics },
+    { id: "print", label: "Print Course Formula Cheat Sheet (PDF)", icon: Printer, run: onOpenCheatSheet },
+    { id: "sync", label: "Manage Neon Cloud Sync", icon: Cloud, run: onOpenCloudSync },
     { id: "flagged", label: "Filter Flagged Review Plates", icon: Flag, run: onDrillFlagged },
-  ].filter((a) => !q || a.label.toLowerCase().includes(q));
+  ].filter((a) => a.run && (!q || a.label.toLowerCase().includes(q)));
 
   return (
     <div

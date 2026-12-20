@@ -4,43 +4,32 @@ import { useState, useRef, useEffect } from "react";
 import {
   X,
   Send,
+  Square,
   FileText,
   Sliders,
   Trash2,
   FileUp,
   AlertCircle,
   BookOpen,
+  GitCompare,
+  Play,
+  Quote,
 } from "lucide-react";
-import { COGNITIVE_PRESETS } from "../lib/presets";
-
-function renderMessageWithCitations(text, onCitationClick) {
-  // Matches inline citations like [S1·p.1], [S2], [PLATE·F2], [PHY102.03·F1]
-  const parts = String(text || "").split(/(\[[A-Za-z0-9._-]+\s*(?:·|-|\s)\s*[A-Za-z0-9._-]+\]|\[S\d+\]|\[F\d+\])/g);
-  return parts.map((part, idx) => {
-    if (!part) return null;
-    const isCitation = /^\[(?:S\d+|F\d+|[A-Za-z0-9._-]+\s*(?:·|-|\s)\s*[A-Za-z0-9._-]+)\]$/.test(
-      part
-    );
-    if (!isCitation) return <span key={idx}>{part}</span>;
-    const label = part.slice(1, -1);
-    return (
-      <button
-        key={idx}
-        type="button"
-        onClick={() => onCitationClick(label)}
-        className="mx-0.5 inline-flex items-center rounded-[5px] border border-accent-rule/70 bg-surface px-1.5 py-0.5 align-baseline font-mono text-[10.5px] font-medium text-accent transition-colors hover:border-ink hover:text-ink"
-      >
-        {label}
-      </button>
-    );
-  });
-}
+import {
+  COGNITIVE_PRESETS,
+  TUTOR_VOICES,
+  VOICE_STYLE_CHIPS,
+  getTutorVoiceMeta,
+} from "../lib/presets";
+import { findChunkByCitation } from "../lib/retriever";
+import { RichAcademicText } from "./RichAcademicText";
 
 export function TutorDock({
   course,
   topic,
   calibration,
   weakSpots,
+  connection,
   messages,
   loading,
   error,
@@ -48,7 +37,11 @@ export function TutorDock({
   groundingMode,
   onChangeGroundingMode,
   onSendMessage,
+  onStopStreaming,
+  onRetryLast,
+  onCompareSources,
   onClearChat,
+  onUpdateCalibration,
   onOpenCalibration,
   onOpenImport,
   onJumpFormula,
@@ -59,6 +52,7 @@ export function TutorDock({
 }) {
   const [draft, setDraft] = useState("");
   const [previewChunk, setPreviewChunk] = useState(null);
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
 
@@ -67,9 +61,8 @@ export function TutorDock({
   }, [messages, loading]);
 
   const preset = COGNITIVE_PRESETS[calibration.preset] || COGNITIVE_PRESETS.deep_academic;
-  const allChunks = pinnedSources.flatMap((s) =>
-    (s.chunks || []).map((c) => ({ ...c, filename: s.filename }))
-  );
+  const activeVoice = getTutorVoiceMeta(calibration.tone);
+  const hasCustomVoice = Boolean((calibration.voiceStyle || "").trim());
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -79,7 +72,6 @@ export function TutorDock({
   };
 
   const handleCitationClick = (label) => {
-    // Check if it references a formula like F1, F2, PLATE·F2
     const formulaMatch = label.match(/F(\d+)/i);
     if (formulaMatch) {
       const idx = Number(formulaMatch[1]) - 1;
@@ -88,15 +80,9 @@ export function TutorDock({
         return;
       }
     }
-    // Check if it references an imported source chunk like S1 or S2·p.4
-    const chunkMatch = label.match(/(S\d+)/i);
-    if (chunkMatch) {
-      const found = allChunks.find(
-        (c) => c.id.toUpperCase() === chunkMatch[1].toUpperCase()
-      );
-      if (found) {
-        setPreviewChunk(found);
-      }
+    const found = findChunkByCitation(label, pinnedSources);
+    if (found) {
+      setPreviewChunk(found);
     }
   };
 
@@ -108,38 +94,76 @@ export function TutorDock({
         },
         {
           label: "Exam trap",
-          prompt: `What is the #1 mistake students make on ${topic.title} and how do I avoid it?`,
+          prompt: `What is the main mistake students make on ${topic.title} and how do I avoid it?`,
         },
         {
-          label: "Test me",
-          prompt: `Give me a quick 1-minute conceptual check on ${topic.title} without giving the answer yet.`,
+          label: "Quick check",
+          prompt: `Give me a quick 1-minute conceptual check on ${topic.title} without spoiling the answer.`,
         },
       ]
     : [];
+
+  const connLabel =
+    connection?.state === "offline"
+      ? "OFFLINE · LOCAL"
+      : connection?.state === "reconnecting"
+        ? `RECONNECTING (${connection.attempt}/${connection.maxAttempts})`
+        : connection?.ttftMs
+          ? `ONLINE · ${connection.ttftMs}ms`
+          : "ONLINE";
 
   const body = (
     <div className="flex h-full flex-col bg-surface-subtle">
       {/* Dock Header */}
       <div className="flex items-center justify-between border-b border-border px-4 py-3.5">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-xs font-bold tracking-[-0.01em] text-ink">Oris Tutor</span>
             <button
               type="button"
+              onClick={() => setVoiceOpen((v) => !v)}
+              aria-expanded={voiceOpen}
+              title="Customize how Oris Tutor speaks"
+              className={`inline-flex items-center gap-1 rounded-[6px] border px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-[0.06em] transition-colors ${
+                voiceOpen || hasCustomVoice
+                  ? "border-ink bg-ink text-bg"
+                  : "border-accent-rule/60 bg-surface text-accent-linen hover:border-ink"
+              }`}
+            >
+              <Quote size={10} />
+              <span>{hasCustomVoice ? "Custom Voice" : activeVoice.shortLabel}</span>
+            </button>
+            <button
+              type="button"
               onClick={onOpenCalibration}
-              title="Change cognitive profile"
-              className="inline-flex items-center gap-1 rounded-[6px] border border-accent-rule/60 bg-surface px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-[0.06em] text-accent-linen hover:border-ink"
+              title="Full cognitive & reading calibration (Alt+P)"
+              className="inline-flex items-center gap-1 rounded-[6px] border border-border bg-surface px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-[0.06em] text-muted transition-colors hover:border-ink hover:text-ink"
             >
               <Sliders size={10} />
               <span>{preset.shortTag}</span>
             </button>
           </div>
-          {course && topic && (
-            <div className="mt-0.5 truncate font-mono text-[10px] text-muted">
-              {course.name} · {(calibration.stance || "guided").toUpperCase()} ·{" "}
-              {(calibration.examFormat || "theory").toUpperCase()}
-            </div>
-          )}
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[9.5px] uppercase tracking-[0.06em] text-muted">
+            <span
+              className={`tabular ${
+                connection?.state === "offline"
+                  ? "text-accent-linen"
+                  : connection?.state === "reconnecting"
+                    ? "text-accent"
+                    : "text-muted"
+              }`}
+            >
+              {connLabel}
+            </span>
+            {course && topic && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="truncate">
+                  {course.name} · {(calibration.stance || "guided").toUpperCase()}
+                </span>
+              </>
+            )}
+          </div>
           {Array.isArray(weakSpots) && weakSpots.length > 0 && (
             <div className="mt-1 truncate font-mono text-[9.5px] text-accent-linen">
               Watching: {weakSpots[0]}
@@ -147,7 +171,7 @@ export function TutorDock({
           )}
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           {messages.length > 0 && (
             <button
               type="button"
@@ -170,18 +194,179 @@ export function TutorDock({
         </div>
       </div>
 
-      {/* Grounding Bar */}
+      {/* Inline Tutor Voice Customizer */}
+      {voiceOpen && (
+        <div className="border-b border-accent-rule/60 bg-bg px-4 py-3.5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em] text-accent">
+                TUTOR VOICE &amp; SPEAKING STYLE
+              </div>
+              <div className="text-[11px] text-muted">
+                Changes apply immediately on your next message.
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setVoiceOpen(false)}
+              className="rounded-[6px] border border-border bg-surface px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-ink hover:border-ink"
+            >
+              Done
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {TUTOR_VOICES.map((v) => {
+              const selected = (calibration.tone || "natural") === v.id;
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => onUpdateCalibration?.({ tone: v.id })}
+                  className={`rounded-[7px] border px-2 py-1 text-[11px] font-medium transition-colors ${
+                    selected
+                      ? "border-ink bg-ink text-bg"
+                      : "border-border bg-surface text-ink hover:border-border-strong"
+                  }`}
+                >
+                  {v.shortLabel}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="rounded-[8px] border border-border bg-surface px-2.5 py-2 text-[11px] leading-relaxed text-muted">
+            <span className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.06em] text-accent">
+              Preview · {activeVoice.label}:{" "}
+            </span>
+            <span>&ldquo;{activeVoice.sample}&rdquo;</span>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label
+                htmlFor="oris-dock-voice-style"
+                className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em] text-muted"
+              >
+                Speak Like This (Custom Style)
+              </label>
+              <div className="flex items-center gap-2">
+                {hasCustomVoice && (
+                  <button
+                    type="button"
+                    onClick={() => onUpdateCalibration?.({ voiceStyle: "" })}
+                    className="font-mono text-[9.5px] uppercase tracking-[0.06em] text-accent-linen hover:underline"
+                  >
+                    Clear
+                  </button>
+                )}
+                <span className="tabular font-mono text-[9.5px] text-muted">
+                  {(calibration.voiceStyle || "").length}/400
+                </span>
+              </div>
+            </div>
+            <textarea
+              id="oris-dock-voice-style"
+              rows={3}
+              value={calibration.voiceStyle || ""}
+              onChange={(e) =>
+                onUpdateCalibration?.({ voiceStyle: e.target.value.slice(0, 400) })
+              }
+              placeholder="e.g. Talk like a sharp coursemate — casual, clear, use contractions, zero robotic stiffness..."
+              className="w-full resize-none rounded-[8px] border border-border bg-surface px-2.5 py-2 text-[11.5px] leading-relaxed text-ink placeholder:text-muted/65 focus:border-ink focus:outline-none"
+            />
+            <div className="flex flex-wrap gap-1">
+              {VOICE_STYLE_CHIPS.map((chip) => (
+                <button
+                  key={chip.label}
+                  type="button"
+                  onClick={() => onUpdateCalibration?.({ voiceStyle: chip.text })}
+                  className="rounded-[6px] border border-border bg-surface px-2 py-0.5 font-mono text-[9.5px] text-muted transition-colors hover:border-ink hover:text-ink"
+                >
+                  + {chip.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 border-t border-border pt-2.5">
+            <div className="space-y-1">
+              <span className="block font-mono text-[9px] uppercase tracking-[0.08em] text-muted">
+                Push Level
+              </span>
+              <div className="grid grid-cols-3 gap-1">
+                {[
+                  { id: "direct", label: "Direct" },
+                  { id: "guided", label: "Guided" },
+                  { id: "socratic", label: "Ask" },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onUpdateCalibration?.({ stance: opt.id })}
+                    className={`rounded-[6px] border py-1 font-mono text-[9.5px] transition-colors ${
+                      (calibration.stance || "guided") === opt.id
+                        ? "border-ink bg-ink text-bg"
+                        : "border-border bg-surface text-muted hover:text-ink"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-1">
+              <span className="block font-mono text-[9px] uppercase tracking-[0.08em] text-muted">
+                Reply Length
+              </span>
+              <div className="grid grid-cols-3 gap-1">
+                {[
+                  { id: "concise", label: "Short" },
+                  { id: "balanced", label: "Mid" },
+                  { id: "thorough", label: "Deep" },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onUpdateCalibration?.({ density: opt.id })}
+                    className={`rounded-[6px] border py-1 font-mono text-[9.5px] transition-colors ${
+                      (calibration.density || "balanced") === opt.id
+                        ? "border-ink bg-ink text-bg"
+                        : "border-border bg-surface text-muted hover:text-ink"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Multi-Source Grounding Bar */}
       <div className="border-b border-border bg-surface px-4 py-2.5">
         {pinnedSources.length > 0 ? (
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-ink">
-                <FileText size={12} className="shrink-0 text-accent" />
-                <span className="truncate">
-                  {pinnedSources[0].filename}
-                  {pinnedSources.length > 1 ? ` +${pinnedSources.length - 1}` : ""}
-                </span>
-              </span>
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                {pinnedSources.slice(0, 2).map((src, sIdx) => (
+                  <span
+                    key={src.id}
+                    className="inline-flex max-w-[140px] items-center gap-1 rounded-[5px] border border-border bg-surface-subtle px-1.5 py-0.5 text-[10.5px] font-medium text-ink"
+                  >
+                    <span className="font-mono text-[9.5px] font-semibold text-accent">
+                      N{sIdx + 1}
+                    </span>
+                    <span className="truncate">{src.filename}</span>
+                  </span>
+                ))}
+                {pinnedSources.length > 2 && (
+                  <span className="font-mono text-[10px] text-muted">
+                    +{pinnedSources.length - 2}
+                  </span>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={onOpenImport}
@@ -210,6 +395,17 @@ export function TutorDock({
                 </button>
               ))}
             </div>
+            {pinnedSources.length >= 2 && (
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => onCompareSources?.()}
+                className="flex w-full items-center justify-center gap-1.5 rounded-[7px] border border-accent-rule/60 bg-surface-subtle py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-accent-linen transition-colors hover:border-ink hover:text-ink disabled:opacity-40"
+              >
+                <GitCompare size={12} />
+                <span>Compare N1 vs N2 Notes</span>
+              </button>
+            )}
           </div>
         ) : (
           <div className="flex items-center justify-between gap-2">
@@ -233,8 +429,11 @@ export function TutorDock({
       {previewChunk && (
         <div className="border-b border-accent-rule/60 bg-bg px-4 py-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-accent">
-              {previewChunk.id} · {previewChunk.locator} ({previewChunk.filename})
+            <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-accent">
+              <FileText size={11} className="shrink-0" />
+              <span className="truncate">
+                {previewChunk.id} ({previewChunk.filename})
+              </span>
             </span>
             <button
               type="button"
@@ -261,19 +460,21 @@ export function TutorDock({
             <p className="m-0 text-xs leading-relaxed text-muted">
               {preset.tutorSummary} You can also ask me to add or remove a course by name.
             </p>
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {quickChips.map((chip) => (
-                <button
-                  key={chip.label}
-                  type="button"
-                  disabled={loading}
-                  onClick={() => onSendMessage(chip.prompt)}
-                  className="rounded-[8px] border border-border bg-surface-subtle px-2.5 py-1.5 text-[11px] font-medium text-ink transition-colors hover:border-ink disabled:opacity-50"
-                >
-                  {chip.label}
-                </button>
-              ))}
-            </div>
+            {quickChips.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {quickChips.map((chip) => (
+                  <button
+                    key={chip.label}
+                    type="button"
+                    disabled={loading}
+                    onClick={() => onSendMessage(chip.prompt)}
+                    className="rounded-[8px] border border-border bg-surface-subtle px-2.5 py-1.5 text-[11px] font-medium text-ink transition-colors hover:border-ink disabled:opacity-50"
+                  >
+                    {chip.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -286,26 +487,45 @@ export function TutorDock({
           >
             <div className="mb-1 flex items-center justify-between gap-2 font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em]">
               <span className={msg.role === "user" ? "text-ink" : "text-accent"}>
-                {msg.role === "user" ? "YOU" : "ORIS TUTOR"}
+                {msg.role === "user" ? "YOU" : msg.offline ? "ORIS LOCAL STUDIO" : "ORIS TUTOR"}
               </span>
               {msg.preset && msg.role !== "user" && (
-                <span className="text-muted">{msg.preset.replace("_", " ")}</span>
+                <span className="text-muted">
+                  {msg.streaming ? "STREAMING" : msg.preset.replace("_", " ")}
+                </span>
               )}
             </div>
-            <div className="whitespace-pre-wrap break-words text-[13px] leading-[1.68] text-ink">
-              {msg.role === "user"
-                ? msg.text
-                : renderMessageWithCitations(msg.text, handleCitationClick)}
+            <div className="text-[13px] leading-[1.68] text-ink">
+              {msg.role === "user" ? (
+                <div className="whitespace-pre-wrap break-words">{msg.text}</div>
+              ) : (
+                <>
+                  <RichAcademicText text={msg.text} onCitationClick={handleCitationClick} />
+                  {msg.streaming && <span className="oris-stream-caret" aria-hidden="true" />}
+                  {msg.paused && !loading && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onSendMessage("Continue smoothly from where you left off.")
+                      }
+                      className="mt-2 inline-flex items-center gap-1 rounded-[6px] border border-accent-rule/70 bg-surface px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-accent-linen hover:border-ink hover:text-ink"
+                    >
+                      <Play size={10} />
+                      <span>Paused · Continue</span>
+                    </button>
+                  )}
+                </>
+              )}
             </div>
           </div>
         ))}
 
-        {loading && (
+        {loading && !messages[messages.length - 1]?.streaming && (
           <div className="border-l-2 border-accent-rule pl-3">
             <div className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em] text-accent">
               ORIS TUTOR
             </div>
-            <div className="mt-1 font-mono text-xs text-muted">Working through your question...</div>
+            <div className="mt-1 font-mono text-xs text-muted">Connecting to tutor...</div>
           </div>
         )}
 
@@ -318,11 +538,11 @@ export function TutorDock({
               <AlertCircle size={14} className="mt-0.5 shrink-0" />
               <span>{error}</span>
             </div>
-            {messages.length > 0 && messages[messages.length - 1]?.role === "user" && (
+            {messages.length > 0 && (
               <button
                 type="button"
                 disabled={loading}
-                onClick={() => onSendMessage(messages[messages.length - 1].text)}
+                onClick={() => onRetryLast?.()}
                 className="shrink-0 rounded-[6px] border border-accent-rule px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-ink hover:bg-bg disabled:opacity-40"
               >
                 Retry
@@ -372,17 +592,31 @@ export function TutorDock({
                 handleSubmit(e);
               }
             }}
-            placeholder={loading ? "Waiting for reply..." : "Ask about this plate or pinned notes..."}
+            placeholder={
+              loading ? "Streaming reply — tap Stop to pause..." : "Ask about this plate or pinned notes..."
+            }
             className="max-h-28 flex-1 resize-none rounded-[10px] border border-border bg-surface-subtle px-3 py-2 text-xs leading-relaxed text-ink placeholder:text-muted/65 focus:border-ink focus:bg-surface focus:outline-none disabled:opacity-60"
           />
-          <button
-            type="submit"
-            disabled={loading || !draft.trim()}
-            aria-label="Send message to Oris Tutor"
-            className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-ink text-bg transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Send size={14} />
-          </button>
+          {loading ? (
+            <button
+              type="button"
+              onClick={onStopStreaming}
+              aria-label="Stop streaming reply"
+              title="Stop reply"
+              className="grid size-9 shrink-0 place-items-center rounded-[10px] border border-ink bg-surface text-ink transition-transform hover:bg-bg active:scale-[0.97]"
+            >
+              <Square size={12} fill="currentColor" />
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={!draft.trim()}
+              aria-label="Send message to Oris Tutor"
+              className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-ink text-bg transition-transform hover:opacity-90 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Send size={14} />
+            </button>
+          )}
         </div>
       </form>
     </div>
@@ -390,20 +624,18 @@ export function TutorDock({
 
   return (
     <>
-      {/* Desktop persistent right workbench column */}
       {desktopOpen && (
         <aside
           aria-label="Oris Tutor workbench dock"
-          className="hidden h-screen sticky top-0 w-[372px] shrink-0 border-l border-border xl:block"
+          className="no-print sticky top-0 hidden h-screen w-[376px] shrink-0 border-l border-border xl:block"
         >
           {body}
         </aside>
       )}
 
-      {/* Tablet/Mobile sheet overlay */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center xl:hidden"
+          className="no-print fixed inset-0 z-50 flex items-end justify-center xl:hidden"
           role="dialog"
           aria-modal="true"
           aria-label="Oris Tutor sheet"

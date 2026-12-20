@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
   Copy,
@@ -16,12 +16,21 @@ import {
   FileUp,
   Plus,
   Sliders,
+  Activity,
+  Printer,
+  Mic,
 } from "lucide-react";
 import { RegistrationTicks } from "./BrandMark";
 import { LeadAnchorText } from "./LeadAnchorText";
 import { RecallGate } from "./RecallGate";
+import { FormulaLine, RichAcademicText } from "./RichAcademicText";
+import { SelectionActionPill } from "./SelectionActionPill";
 import { getZoneLabels } from "../lib/presets";
 import { formatNextReview } from "../lib/retention";
+
+const DiagramLab = lazy(() =>
+  import("./DiagramLab").then((m) => ({ default: m.DiagramLab }))
+);
 
 export function StudyPlate({
   course,
@@ -39,14 +48,19 @@ export function StudyPlate({
   onPrevTopic,
   onNextTopic,
   onSwitchToQuiz,
+  onSwitchToFeynman,
   onExplainSimpler,
   explainState,
   onAskAboutFormula,
+  onAskExcerpt,
+  onUnpackExcerpt,
+  onQuizExcerpt,
   onVerifyWorking,
   onToggleLayout,
   onOpenImport,
   onOpenAddCourse,
   onOpenCalibration,
+  onOpenCheatSheet,
 }) {
   const sysReduced = useReducedMotion();
   const skipMotion = calibration.reducedMotion || sysReduced;
@@ -54,7 +68,11 @@ export function StudyPlate({
   const [copiedIdx, setCopiedIdx] = useState(null);
   const [deckStep, setDeckStep] = useState(0); // 0=Principle, 1=Formulas, 2=Invariants, 3=Proof
   const [focusedZone, setFocusedZone] = useState(0);
+  const [diagramOpen, setDiagramOpen] = useState(false);
+  const [diagramExpr, setDiagramExpr] = useState("");
   const formulaRefs = useRef({});
+  const plateRef = useRef(null);
+  const progressBarRef = useRef(null);
 
   // Smooth scroll to formula when a Tutor citation chip is clicked
   useEffect(() => {
@@ -64,6 +82,43 @@ export function StudyPlate({
       el.scrollIntoView({ behavior: skipMotion ? "auto" : "smooth", block: "center" });
     }
   }, [highlightedFormulaIdx, skipMotion]);
+
+  // GPU-composited 2px brass Reading Progress Rule (zero React re-renders per scroll frame)
+  const isDeck = calibration.viewLayout === "deck";
+  useEffect(() => {
+    const bar = progressBarRef.current;
+    if (!bar) return undefined;
+
+    if (isDeck) {
+      bar.style.transform = `scaleX(${(deckStep + 1) / 4})`;
+      return undefined;
+    }
+
+    let rafId = 0;
+    const updateScrollBar = () => {
+      rafId = 0;
+      const el = plateRef.current;
+      if (!el || !progressBarRef.current) return;
+      const rect = el.getBoundingClientRect();
+      const scrollable = Math.max(1, el.offsetHeight - window.innerHeight * 0.55);
+      const passed = Math.max(0, -rect.top + 80);
+      const ratio = Math.max(0.08, Math.min(1, passed / scrollable));
+      progressBarRef.current.style.transform = `scaleX(${ratio})`;
+    };
+
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(updateScrollBar);
+    };
+
+    updateScrollBar();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [isDeck, deckStep, topic?.id]);
 
   if (!course || !topic) {
     return (
@@ -94,7 +149,7 @@ export function StudyPlate({
           <button
             type="button"
             onClick={onOpenImport}
-            className="inline-flex items-center gap-2 rounded-[10px] bg-ink px-4 py-2.5 text-xs font-semibold text-bg transition-opacity hover:opacity-90"
+            className="inline-flex items-center gap-2 rounded-[10px] bg-ink px-4 py-2.5 text-xs font-semibold text-bg transition-transform hover:opacity-90 active:scale-[0.97]"
           >
             <FileUp size={14} />
             <span>Import Lecture Notes</span>
@@ -132,12 +187,12 @@ export function StudyPlate({
             {
               step: "02",
               title: "Compile study plates",
-              body: "Principles, formulas, exam traps, and sealed Recall Gate proofs built automatically.",
+              body: "Principles, KaTeX formulas, interactive diagrams, traps, and Recall Gate proofs.",
             },
             {
               step: "03",
               title: "Adapt Oris Tutor",
-              body: "Tune your reading ergonomics, Socratic stance, and weak-spot tracking.",
+              body: "Tune your reading ergonomics, Socratic stance, Feynman checks, and weak-spot tracking.",
             },
           ].map((item) => (
             <li
@@ -162,7 +217,6 @@ export function StudyPlate({
     markStatus === "got" ? "MASTERED" : markStatus === "review" ? "FLAGGED" : "IN PROGRESS";
   const dueLabel = formatNextReview(scheduleEntry);
 
-  const isDeck = calibration.viewLayout === "deck";
   const effectiveDeckStep = highlightedFormulaIdx != null ? 1 : deckStep;
   const anchorsOn = calibration.readingAid === "anchors";
   const aidClass =
@@ -182,6 +236,11 @@ export function StudyPlate({
     }
   };
 
+  const openPlotForFormula = (formula) => {
+    setDiagramExpr(formula || "");
+    setDiagramOpen(true);
+  };
+
   const zoneSteps = [
     { key: "concept", short: "01 Principle" },
     { key: "formulas", short: "02 Formulas" },
@@ -193,10 +252,31 @@ export function StudyPlate({
 
   return (
     <article
+      ref={plateRef}
       aria-label={`${course.name} — ${topic.title}`}
       className={`oris-plate relative rounded-[16px] border border-border ${aidClass}`}
     >
       <RegistrationTicks />
+
+      {/* 2px GPU-composited Reading Progress Hairline Rule */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-0 right-4 left-4 h-[2px] overflow-hidden rounded-full bg-border/40"
+      >
+        <div
+          ref={progressBarRef}
+          className="h-full origin-left bg-accent transition-transform duration-150"
+          style={{ transform: "scaleX(0.15)" }}
+        />
+      </div>
+
+      {/* Inline Highlight-to-Ask Selection Floating Pill */}
+      <SelectionActionPill
+        containerRef={plateRef}
+        onAskTutor={(excerpt) => onAskExcerpt?.(excerpt)}
+        onUnpack={(excerpt) => onUnpackExcerpt?.(excerpt)}
+        onQuizExcerpt={(excerpt) => onQuizExcerpt?.(excerpt)}
+      />
 
       {/* Architectural Title Block */}
       <header className="border-b border-border px-5 py-4 sm:px-7 sm:py-5">
@@ -239,6 +319,30 @@ export function StudyPlate({
 
             <button
               type="button"
+              onClick={() => setDiagramOpen((v) => !v)}
+              title="Open interactive SVG Diagram & Graph Lab"
+              className={`inline-flex items-center gap-1 rounded-[6px] border px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                diagramOpen
+                  ? "border-ink bg-ink text-bg"
+                  : "border-border bg-surface-subtle text-ink hover:border-ink"
+              }`}
+            >
+              <Activity size={10} />
+              <span>Lab</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onSwitchToFeynman}
+              title="Feynman Teach-Back (explain in your own words)"
+              className="inline-flex items-center gap-1 rounded-[6px] border border-border bg-surface-subtle px-2 py-0.5 text-[10px] font-medium text-ink transition-colors hover:border-ink"
+            >
+              <Mic size={10} />
+              <span className="hidden sm:inline">Teach Back</span>
+            </button>
+
+            <button
+              type="button"
               onClick={onEditPlate}
               title="Edit plate notation or formulas"
               className="inline-flex items-center gap-1 rounded-[6px] border border-border bg-surface-subtle px-2 py-0.5 text-[10px] font-medium text-ink transition-colors hover:border-ink"
@@ -249,12 +353,23 @@ export function StudyPlate({
 
             <button
               type="button"
+              onClick={() => onOpenCheatSheet?.(course)}
+              title="Printable A4 Formula Specification Sheet"
+              aria-label="Open printable formula sheet"
+              className="inline-flex items-center gap-1 rounded-[6px] border border-border bg-surface-subtle px-2 py-0.5 text-[10px] font-medium text-ink transition-colors hover:border-ink"
+            >
+              <Printer size={10} />
+              <span className="hidden md:inline">Sheet</span>
+            </button>
+
+            <button
+              type="button"
               onClick={onToggleLayout}
               title={isDeck ? "Switch to Unified Sheet View" : "Switch to Step Deck View"}
               className="inline-flex items-center gap-1 rounded-[6px] border border-border bg-surface-subtle px-2 py-0.5 text-[10px] font-medium text-ink transition-colors hover:border-ink"
             >
               {isDeck ? <FileText size={11} /> : <Layers size={11} />}
-              <span>{isDeck ? "Sheet" : "Steps"}</span>
+              <span>{isDeck ? "Full" : "Steps"}</span>
             </button>
           </div>
         </div>
@@ -282,7 +397,6 @@ export function StudyPlate({
           </div>
         )}
 
-        {/* Step Deck Pager (active in Focus & Flow / Step Scaffolding or when toggled) */}
         {isDeck && (
           <nav
             aria-label="Study step progression"
@@ -294,9 +408,9 @@ export function StudyPlate({
                 type="button"
                 onClick={() => setDeckStep(idx)}
                 className={`rounded-[8px] border px-2 py-1.5 text-left font-mono text-[10px] uppercase tracking-[0.06em] transition-colors ${
-                  deckStep === idx
+                  effectiveDeckStep === idx
                     ? "border-ink bg-ink text-bg"
-                    : idx < deckStep
+                    : idx < effectiveDeckStep
                       ? "border-accent-rule/60 bg-accent/10 text-accent-linen"
                       : "border-border bg-surface-subtle text-muted hover:text-ink"
                 }`}
@@ -308,9 +422,29 @@ export function StudyPlate({
         )}
       </header>
 
+      {/* Expandable Interactive Blueprint Diagram Lab (Lazy-Loaded) */}
+      {diagramOpen && (
+        <div className="border-b border-border bg-surface-subtle px-5 py-5 sm:px-7">
+          <Suspense
+            fallback={
+              <div className="rounded-[12px] border border-border bg-surface p-6 text-center font-mono text-xs text-muted">
+                Loading Interactive Diagram Lab...
+              </div>
+            }
+          >
+            <DiagramLab
+              key={diagramExpr || topic.id}
+              topic={topic}
+              initialExpression={diagramExpr}
+              onClose={() => setDiagramOpen(false)}
+            />
+          </Suspense>
+        </div>
+      )}
+
       {/* Specification Zones */}
       <div className="divide-y divide-border">
-        <AnimatePresence mode="wait">
+        <AnimatePresence mode={isDeck ? "wait" : "sync"}>
           {/* ZONE 1: PRINCIPLE */}
           {showZone(0) && (
             <motion.section
@@ -359,15 +493,16 @@ export function StudyPlate({
                   <div className="mb-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-accent">
                     Adapted Breakdown ({calibration.preset.replace("_", " ")})
                   </div>
-                  <p className="oris-reading-prose m-0 whitespace-pre-wrap text-ink">
-                    {explainState.text}
-                  </p>
+                  <RichAcademicText
+                    text={explainState.text}
+                    className="oris-reading-prose text-ink"
+                  />
                 </div>
               )}
             </motion.section>
           )}
 
-          {/* ZONE 2: FORMULA SPECIFICATION TABLE */}
+          {/* ZONE 2: FORMULA SPECIFICATION TABLE (KaTeX + Plot + Ask + Copy) */}
           {showZone(1) && (
             <motion.section
               key={`${topic.id}-z1`}
@@ -406,12 +541,21 @@ export function StudyPlate({
                           <span className="tabular mt-0.5 shrink-0 font-mono text-[11px] font-semibold text-accent">
                             F{idx + 1}
                           </span>
-                          <code className="min-w-0 whitespace-pre-wrap break-words font-mono text-[13.5px] leading-[1.7] text-ink">
-                            {formula}
-                          </code>
+                          <div className="min-w-0 flex-1">
+                            <FormulaLine formula={formula} />
+                          </div>
                         </div>
 
                         <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => openPlotForFormula(formula)}
+                            title={`Open F${idx + 1} in Diagram Lab`}
+                            aria-label={`Plot formula F${idx + 1} in Diagram Lab`}
+                            className="grid size-7 place-items-center rounded-[6px] text-muted transition-colors hover:bg-bg hover:text-ink"
+                          >
+                            <Activity size={13} />
+                          </button>
                           <button
                             type="button"
                             onClick={() => onAskAboutFormula(formula, idx + 1)}
@@ -463,7 +607,7 @@ export function StudyPlate({
                 {topic.tips.map((tip, idx) => (
                   <li
                     key={idx}
-                    className="flex items-start gap-3 border-l-2 border-accent-rule pl-3.5 py-0.5"
+                    className="flex items-start gap-3 border-l-2 border-accent-rule py-0.5 pl-3.5"
                   >
                     <span className="tabular mt-0.5 shrink-0 font-mono text-[11px] font-semibold text-accent">
                       {String(idx + 1).padStart(2, "0")}
@@ -518,7 +662,7 @@ export function StudyPlate({
       </div>
 
       {/* Plate Footer Controls */}
-      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface-subtle px-5 py-3.5 rounded-b-[16px] sm:px-7">
+      <footer className="flex flex-wrap items-center justify-between gap-2 rounded-b-[16px] border-t border-border bg-surface-subtle px-5 py-3.5 sm:px-7">
         {isDeck ? (
           <>
             <button
@@ -532,14 +676,14 @@ export function StudyPlate({
               <span>{deckStep > 0 ? "Previous Step" : "Previous Plate"}</span>
             </button>
             <span className="tabular font-mono text-[11px] text-muted">
-              Step {deckStep + 1} / 4
+              Step {effectiveDeckStep + 1} / 4
             </span>
             <button
               type="button"
               onClick={() =>
                 deckStep < 3 ? setDeckStep((s) => s + 1) : onNextTopic()
               }
-              className="inline-flex items-center gap-1.5 rounded-[9px] bg-ink px-3.5 py-2 text-xs font-semibold text-bg transition-opacity hover:opacity-90"
+              className="inline-flex items-center gap-1.5 rounded-[9px] bg-ink px-3.5 py-2 text-xs font-semibold text-bg transition-transform hover:opacity-90 active:scale-[0.97]"
             >
               <span>{deckStep < 3 ? "Next Step" : "Next Plate"}</span>
               <ArrowRight size={14} />
@@ -566,7 +710,7 @@ export function StudyPlate({
               type="button"
               onClick={onNextTopic}
               disabled={topicIndex >= topicCount - 1}
-              className="inline-flex items-center gap-1.5 rounded-[9px] bg-ink px-3.5 py-2 text-xs font-semibold text-bg transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 rounded-[9px] bg-ink px-3.5 py-2 text-xs font-semibold text-bg transition-transform hover:opacity-90 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <span>Next Plate</span>
               <ArrowRight size={14} />

@@ -101,10 +101,17 @@ export function compileNotesLocally({ title, subtitle, rawText, chunks = [] }) {
       }
 
       const stripped = line.replace(/^[-*•]\s*/, "").trim();
-      if (stripped.length <= 120 && FORMULA_PATTERN.test(stripped) && formulas.length < 7) {
+      if (
+        TIP_CUE_PATTERN.test(stripped) &&
+        stripped.length > 12 &&
+        stripped.length <= 240 &&
+        tips.length < 5
+      ) {
+        tips.push(stripped);
+      } else if (stripped.length <= 120 && FORMULA_PATTERN.test(stripped) && formulas.length < 7) {
         formulas.push(stripped);
       } else if (
-        (/^[-*•]\s+/.test(line) || TIP_CUE_PATTERN.test(stripped)) &&
+        /^[-*•]\s+/.test(line) &&
         stripped.length > 14 &&
         stripped.length <= 220 &&
         tips.length < 5

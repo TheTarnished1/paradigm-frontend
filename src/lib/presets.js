@@ -112,11 +112,78 @@ export const COGNITIVE_PRESETS = {
 
 export const PRESET_LIST = Object.values(COGNITIVE_PRESETS);
 
+export const TUTOR_VOICES = [
+  {
+    id: "natural",
+    label: "Study Buddy",
+    shortLabel: "Study Buddy",
+    desc: "Natural everyday human talk, contractions, zero AI stiffness.",
+    sample:
+      "Think of tau = RC as how stubborn the capacitor is. Bigger R or C means it takes longer to fill up.",
+  },
+  {
+    id: "blunt",
+    label: "Direct & Blunt",
+    shortLabel: "Direct",
+    desc: "Straight to the point, zero fluff or sugarcoating.",
+    sample:
+      "tau = R*C. Convert microfarads to farads first or your exponent is off by 10^6.",
+  },
+  {
+    id: "warm",
+    label: "Patient & Warm",
+    shortLabel: "Warm",
+    desc: "Calm and encouraging; notes what you got right before fixing gaps.",
+    sample:
+      "Your setup is solid. The only slip is the capacitance unit — switch uF to F and you've got it.",
+  },
+  {
+    id: "plain",
+    label: "Plain Talk",
+    shortLabel: "Plain Talk",
+    desc: "Simple everyday words; defines every symbol before using it.",
+    sample:
+      "tau is just the time it takes to charge most of the way. Multiply resistance R by capacitance C.",
+  },
+  {
+    id: "examiner",
+    label: "Examiner",
+    shortLabel: "Examiner",
+    desc: "Formal marker precision citing method marks, units, and limits.",
+    sample:
+      "State tau = RC explicitly (M1), substitute SI values in ohms and farads (A1), then evaluate.",
+  },
+];
+
+export const VOICE_STYLE_CHIPS = [
+  {
+    label: "Chill coursemate",
+    text: "Talk like a sharp coursemate sitting next to me — casual, clear, uses contractions, no robotic headings or hype.",
+  },
+  {
+    label: "Nigerian / light Pidgin",
+    text: "Speak in natural Nigerian English with light, clear Pidgin phrasing where it helps things click, while keeping technical terms exact.",
+  },
+  {
+    label: "Short radio callouts",
+    text: "Keep every reply tight and punchy like a race engineer on radio — short lines, crisp numbers, zero filler.",
+  },
+  {
+    label: "Intuition first",
+    text: "Explain the real-world intuition in plain everyday words first, then tie it straight to the exact formula.",
+  },
+];
+
+export function getTutorVoiceMeta(toneId) {
+  return TUTOR_VOICES.find((v) => v.id === toneId) || TUTOR_VOICES[0];
+}
+
 export const DEFAULT_CALIBRATION = {
   preset: "deep_academic",
   ...COGNITIVE_PRESETS.deep_academic.defaults,
   stance: "guided", // "direct" | "guided" | "socratic"
-  tone: "blunt", // "blunt" | "warm" | "examiner"
+  tone: "natural", // "natural" | "blunt" | "warm" | "plain" | "examiner"
+  voiceStyle: "",
   examFormat: "theory", // "cbt" | "theory" | "viva"
   analogyDomain: "none",
   customNote: "",

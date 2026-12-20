@@ -5,6 +5,7 @@ import { X, Check, ArrowRight } from "lucide-react";
 import { BrandMark } from "./BrandMark";
 import {
   PRESET_LIST,
+  TUTOR_VOICES,
   ANALOGY_DOMAINS,
   applyPresetToCalibration,
 } from "../lib/presets";
@@ -15,6 +16,7 @@ export function OnboardingModal({
   learnerMeta,
   onComplete,
   onSkip,
+  onOpenLegal,
 }) {
   const [step, setStep] = useState(0); // 0=Focus mode, 1=Tutor pedagogy, 2=Semester profile
   const [localCal, setLocalCal] = useState(calibration);
@@ -151,22 +153,18 @@ export function OnboardingModal({
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 sm:col-span-2">
                   <span className="block font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
-                    Tutor Voice
+                    How Should Oris Speak?
                   </span>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {[
-                      { id: "blunt", label: "Blunt" },
-                      { id: "warm", label: "Warm" },
-                      { id: "examiner", label: "Examiner" },
-                    ].map((opt) => (
+                  <div className="flex flex-wrap gap-1.5">
+                    {TUTOR_VOICES.map((opt) => (
                       <button
                         key={opt.id}
                         type="button"
                         onClick={() => setLocalCal((prev) => ({ ...prev, tone: opt.id }))}
-                        className={`rounded-[8px] border py-2 text-xs font-medium transition-colors ${
-                          localCal.tone === opt.id
+                        className={`rounded-[8px] border px-3 py-1.5 text-xs font-medium transition-colors ${
+                          (localCal.tone || "natural") === opt.id
                             ? "border-ink bg-ink text-bg"
                             : "border-border bg-surface text-ink hover:border-border-strong"
                         }`}
@@ -299,6 +297,26 @@ export function OnboardingModal({
                   className="w-full rounded-[9px] border border-border bg-surface px-3 py-2 text-xs text-ink placeholder:text-muted/65 focus:border-ink focus:outline-none"
                 />
               </div>
+
+              <p className="m-0 pt-1 text-[11px] leading-relaxed text-muted">
+                Local-first by default with zero ad trackers. By using Oris, you agree to our{" "}
+                <button
+                  type="button"
+                  onClick={() => onOpenLegal?.("terms")}
+                  className="font-medium text-accent-linen underline underline-offset-2 hover:text-ink"
+                >
+                  Terms of Use
+                </button>{" "}
+                and{" "}
+                <button
+                  type="button"
+                  onClick={() => onOpenLegal?.("privacy")}
+                  className="font-medium text-accent-linen underline underline-offset-2 hover:text-ink"
+                >
+                  Privacy Policy
+                </button>
+                .
+              </p>
             </div>
           )}
         </div>

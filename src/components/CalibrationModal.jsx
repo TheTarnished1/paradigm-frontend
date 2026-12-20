@@ -13,9 +13,12 @@ import {
 } from "lucide-react";
 import {
   PRESET_LIST,
+  TUTOR_VOICES,
+  VOICE_STYLE_CHIPS,
   ANALOGY_DOMAINS,
   applyPresetToCalibration,
   DEFAULT_CALIBRATION,
+  getTutorVoiceMeta,
 } from "../lib/presets";
 
 export function CalibrationModal({
@@ -27,6 +30,7 @@ export function CalibrationModal({
   onExportBackup,
   onImportBackupFile,
   onReopenOnboarding,
+  onOpenLegal,
   onResetAllData,
   onClose,
 }) {
@@ -159,6 +163,72 @@ export function CalibrationModal({
               2. Tutor Pedagogy &amp; Exam Style
             </div>
 
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <span className="block font-mono text-[10px] uppercase tracking-[0.08em] text-muted">
+                  Tutor Speaking Voice
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {TUTOR_VOICES.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => update({ tone: opt.id })}
+                      className={`rounded-[8px] border px-3 py-1.5 text-xs font-medium transition-colors ${
+                        (calibration.tone || "natural") === opt.id
+                          ? "border-ink bg-ink text-bg"
+                          : "border-border bg-surface text-ink hover:border-border-strong"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="m-0 text-[11px] text-muted">
+                  {getTutorVoiceMeta(calibration.tone).desc}
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="oris-voice-style"
+                  className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.08em] text-muted"
+                >
+                  <span>Custom Speaking Style / Persona (Optional)</span>
+                  <span className="tabular">{(calibration.voiceStyle || "").length}/400</span>
+                </label>
+                <textarea
+                  id="oris-voice-style"
+                  value={calibration.voiceStyle || ""}
+                  onChange={(e) => update({ voiceStyle: e.target.value.slice(0, 400) })}
+                  rows={2}
+                  placeholder="e.g. Talk like a sharp coursemate, keep it chill and conversational, or use light Nigerian English phrasing."
+                  className="w-full resize-y rounded-[10px] border border-border bg-surface-subtle p-2.5 text-xs leading-relaxed text-ink placeholder:text-muted/65 focus:border-ink focus:bg-surface focus:outline-none"
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {VOICE_STYLE_CHIPS.map((chip) => (
+                    <button
+                      key={chip.label}
+                      type="button"
+                      onClick={() => update({ voiceStyle: chip.text })}
+                      className="rounded-[6px] border border-border bg-surface-subtle px-2 py-1 font-mono text-[10px] text-muted transition-colors hover:border-ink hover:text-ink"
+                    >
+                      + {chip.label}
+                    </button>
+                  ))}
+                  {(calibration.voiceStyle || "").trim() && (
+                    <button
+                      type="button"
+                      onClick={() => update({ voiceStyle: "" })}
+                      className="rounded-[6px] border border-accent-rule/60 bg-surface px-2 py-1 font-mono text-[10px] text-accent-linen hover:border-ink"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <span className="block font-mono text-[10px] uppercase tracking-[0.08em] text-muted">
@@ -188,20 +258,20 @@ export function CalibrationModal({
 
               <div className="space-y-1.5">
                 <span className="block font-mono text-[10px] uppercase tracking-[0.08em] text-muted">
-                  Tutor Voice
+                  Tutor Reply Density
                 </span>
                 <div className="grid grid-cols-3 gap-1.5">
                   {[
-                    { id: "blunt", label: "Blunt" },
-                    { id: "warm", label: "Warm" },
-                    { id: "examiner", label: "Examiner" },
+                    { id: "concise", label: "Concise" },
+                    { id: "balanced", label: "Balanced" },
+                    { id: "thorough", label: "Thorough" },
                   ].map((opt) => (
                     <button
                       key={opt.id}
                       type="button"
-                      onClick={() => update({ tone: opt.id })}
+                      onClick={() => update({ density: opt.id })}
                       className={`rounded-[8px] border py-1.5 text-xs font-medium transition-colors ${
-                        (calibration.tone || "blunt") === opt.id
+                        calibration.density === opt.id
                           ? "border-ink bg-ink text-bg"
                           : "border-border bg-surface text-ink hover:border-border-strong"
                       }`}
@@ -212,7 +282,7 @@ export function CalibrationModal({
                 </div>
               </div>
 
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 sm:col-span-2">
                 <span className="block font-mono text-[10px] uppercase tracking-[0.08em] text-muted">
                   Exam Format Target
                 </span>
@@ -228,32 +298,6 @@ export function CalibrationModal({
                       onClick={() => update({ examFormat: opt.id })}
                       className={`rounded-[8px] border py-1.5 text-xs font-medium transition-colors ${
                         (calibration.examFormat || "theory") === opt.id
-                          ? "border-ink bg-ink text-bg"
-                          : "border-border bg-surface text-ink hover:border-border-strong"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <span className="block font-mono text-[10px] uppercase tracking-[0.08em] text-muted">
-                  Tutor Reply Density
-                </span>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {[
-                    { id: "concise", label: "Concise" },
-                    { id: "balanced", label: "Balanced" },
-                    { id: "thorough", label: "Thorough" },
-                  ].map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => update({ density: opt.id })}
-                      className={`rounded-[8px] border py-1.5 text-xs font-medium transition-colors ${
-                        calibration.density === opt.id
                           ? "border-ink bg-ink text-bg"
                           : "border-border bg-surface text-ink hover:border-border-strong"
                       }`}
@@ -547,6 +591,15 @@ export function CalibrationModal({
             >
               Clear All Saved Data
             </button>
+            {onOpenLegal && (
+              <button
+                type="button"
+                onClick={() => onOpenLegal("terms")}
+                className="text-xs font-medium text-muted hover:text-ink hover:underline"
+              >
+                Terms &amp; Privacy
+              </button>
+            )}
           </div>
 
           <button

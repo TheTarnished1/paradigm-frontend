@@ -23,6 +23,7 @@ export function SourceIntakeModal({
   onClose,
   onPinSource,
   onAddCompiledCourse,
+  onOpenLegal,
 }) {
   const [inputTab, setInputTab] = useState("upload"); // "upload" | "paste"
   const [targetPath, setTargetPath] = useState("deck"); // "deck" | "grounding"
@@ -431,6 +432,21 @@ export function SourceIntakeModal({
               <span>{statusNote}</span>
             </div>
           )}
+
+          <p className="m-0 text-[11px] leading-relaxed text-muted">
+            Offline paste &amp; Instant Offline Parse stay 100% on your device. PDF extraction and
+            AI Deck Compile process your note text via our API. Only import notes you have the
+            right to use for personal study.{" "}
+            {onOpenLegal && (
+              <button
+                type="button"
+                onClick={() => onOpenLegal("privacy")}
+                className="font-medium text-accent-linen underline underline-offset-2 hover:text-ink"
+              >
+                Privacy &amp; Terms
+              </button>
+            )}
+          </p>
         </div>
 
         {/* Footer Actions */}

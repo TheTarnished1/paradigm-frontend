@@ -17,6 +17,8 @@ export const STORAGE_KEYS = {
   chat: `oris.chat.v${STORAGE_VERSION}`,
   nav: `oris.nav.v${STORAGE_VERSION}`,
   syncCreds: `oris.sync.v${STORAGE_VERSION}`,
+  activity: `oris.activity.v${STORAGE_VERSION}`,
+  focusTimer: `oris.focusTimer.v${STORAGE_VERSION}`,
 };
 
 export function readStorage(key, fallback, validator) {

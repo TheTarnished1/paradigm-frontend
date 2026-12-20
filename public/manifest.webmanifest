@@ -1,0 +1,25 @@
+{
+  "name": "Oris — Study Workbench",
+  "short_name": "Oris",
+  "description": "Focused study workbench with lecture note import, active recall, interactive STEM diagrams, and an adaptable AI tutor.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#F7F5F0",
+  "background_color": "#F7F5F0",
+  "icons": [
+    {
+      "src": "/oris-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/oris-mark.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

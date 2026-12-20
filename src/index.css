@@ -141,6 +141,39 @@ body {
   animation: citationFlash 1.2s cubic-bezier(0.2, 0, 0, 1);
 }
 
+/* KaTeX typography & mobile overflow guards */
+.oris-katex-inline .katex {
+  font-size: 1.02em;
+  color: var(--ink);
+}
+
+.oris-katex-display .katex-display {
+  margin: 0.25rem 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 2px;
+}
+
+/* Streaming token caret */
+@keyframes streamCaret {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.2;
+  }
+}
+
+.oris-stream-caret {
+  display: inline-block;
+  width: 6px;
+  height: 13px;
+  margin-left: 3px;
+  vertical-align: -2px;
+  background-color: var(--accent);
+  animation: streamCaret 900ms steps(2, start) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -149,5 +182,41 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* Bespoke A4 Blueprint Print Stylesheet (0 KB vector PDF export via window.print) */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #FFFFFF !important;
+    color: #18181B !important;
+    font-size: 11pt;
+  }
+
+  .no-print,
+  aside,
+  nav,
+  header {
+    display: none !important;
+  }
+
+  .oris-print-root {
+    position: static !important;
+    display: block !important;
+    padding: 0 !important;
+    background: #FFFFFF !important;
+  }
+
+  .oris-print-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    max-height: none !important;
+    max-width: none !important;
   }
 }

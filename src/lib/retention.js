@@ -145,6 +145,7 @@ export function buildWorkspaceBackup(state) {
       pinnedSources: state.pinnedSources || [],
       calibration: state.calibration || {},
       learnerMeta: state.learnerMeta || {},
+      activityLog: state.activityLog || {},
     },
   };
 }
@@ -158,4 +159,84 @@ export function parseBackupFile(rawText) {
     return { kind: "course", course: parsed.course };
   }
   throw new Error("Unrecognized file format. Expected an .oris.json workspace backup or course deck.");
+}
+
+// --- Frontier Study Analytics Helpers ---
+
+export function getTodayKey(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function logStudyActivity(activityLog, kind = "review", weight = 1) {
+  const key = getTodayKey();
+  const prev = activityLog && typeof activityLog === "object" ? activityLog : {};
+  const day = prev[key] || { total: 0, minutes: 0, reviews: 0, sprints: 0, feynman: 0 };
+
+  const updated = {
+    ...day,
+    total: (day.total || 0) + weight,
+    minutes: (day.minutes || 0) + (kind === "focus_minute" ? weight : 0),
+    reviews: (day.reviews || 0) + (kind === "review" ? 1 : 0),
+    sprints: (day.sprints || 0) + (kind === "sprint" ? 1 : 0),
+    feynman: (day.feynman || 0) + (kind === "feynman" ? 1 : 0),
+  };
+
+  // Prune to latest 45 days to stay compact in localStorage & Neon JSONB
+  const merged = { ...prev, [key]: updated };
+  const keys = Object.keys(merged).sort().slice(-45);
+  const pruned = {};
+  keys.forEach((k) => {
+    pruned[k] = merged[k];
+  });
+  return pruned;
+}
+
+export function build14DayConsistency(activityLog) {
+  const log = activityLog && typeof activityLog === "object" ? activityLog : {};
+  const days = [];
+  const now = new Date();
+  for (let offset = 13; offset >= 0; offset -= 1) {
+    const d = new Date(now);
+    d.setDate(now.getDate() - offset);
+    const key = getTodayKey(d);
+    const entry = log[key] || { total: 0, minutes: 0 };
+    const count = entry.total || 0;
+    const level = count === 0 ? 0 : count <= 2 ? 1 : count <= 5 ? 2 : count <= 10 ? 3 : 4;
+    days.push({
+      key,
+      label: d.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+      count,
+      minutes: entry.minutes || 0,
+      level,
+    });
+  }
+  return days;
+}
+
+export function computeCourseReadiness(course, marks, schedule, mistakes, examDate) {
+  const total = course?.topics?.length || 0;
+  if (total === 0) return { score: 0, mastered: 0, due: 0, mistakeCount: 0, countdown: null };
+
+  const mastered = course.topics.filter((t) => marks[t.id] === "got").length;
+  const due = course.topics.filter((t) => isTopicDue(t.id, marks[t.id], schedule)).length;
+  const courseMistakes = (Array.isArray(mistakes) ? mistakes : []).filter(
+    (m) => m.courseId === course.id
+  );
+
+  const masteryRatio = mastered / total;
+  const freshnessPenalty = Math.min(0.25, (due / total) * 0.35);
+  const mistakePenalty = Math.min(0.2, courseMistakes.length * 0.03);
+  const rawScore = Math.max(0, Math.min(1, masteryRatio - freshnessPenalty - mistakePenalty));
+
+  return {
+    score: Math.round(rawScore * 100),
+    mastered,
+    total,
+    due,
+    mistakeCount: courseMistakes.length,
+    countdown: formatExamCountdown(examDate),
+  };
 }

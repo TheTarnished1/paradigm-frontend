@@ -16,10 +16,7 @@ import {
 } from "lucide-react";
 
 import { BUILTIN_COURSES, slugify } from "./data/courses";
-import {
-  COGNITIVE_PRESETS,
-  DEFAULT_CALIBRATION,
-} from "./lib/presets";
+import { COGNITIVE_PRESETS, DEFAULT_CALIBRATION } from "./lib/presets";
 import {
   STORAGE_KEYS,
   readStorage,
@@ -27,12 +24,23 @@ import {
   clearOrisStorage,
 } from "./lib/storage";
 import {
-  sendTutorRequest,
+  checkApiHealth,
+  streamTutorRequest,
+  buildOfflineFallbackReply,
   createCloudWorkspace,
   pullCloudWorkspace,
   pushCloudWorkspace,
+  deleteCloudWorkspace,
 } from "./lib/api";
-import { retrieveTopChunks } from "./lib/retriever";
+import {
+  getConnectionSnapshot,
+  subscribeConnectionTelemetry,
+} from "./lib/connectionTelemetry";
+import {
+  namespaceSourceChunks,
+  retrieveTopChunks,
+  retrieveBalancedMultiSourceChunks,
+} from "./lib/retriever";
 import {
   recordReviewSchedule,
   getDueTopicIds,
@@ -40,14 +48,17 @@ import {
   logMistakeEntry,
   summarizeWeakSpots,
   getCourseTopMistake,
+  logStudyActivity,
   buildWorkspaceBackup,
   parseBackupFile,
   downloadJsonFile,
 } from "./lib/retention";
+import { usePwaInstall } from "./lib/pwa";
 
 import { SidebarRail } from "./components/SidebarRail";
 import { StudyPlate } from "./components/StudyPlate";
 import { TutorDock } from "./components/TutorDock";
+import { FocusTimerPill } from "./components/FocusTimerPill";
 
 const QuizPlate = lazy(() =>
   import("./components/QuizPlate").then((m) => ({ default: m.QuizPlate }))
@@ -76,6 +87,15 @@ const PlateEditorModal = lazy(() =>
 const CloudSyncModal = lazy(() =>
   import("./components/CloudSyncModal").then((m) => ({ default: m.CloudSyncModal }))
 );
+const AnalyticsDrawer = lazy(() =>
+  import("./components/AnalyticsDrawer").then((m) => ({ default: m.AnalyticsDrawer }))
+);
+const FormulaCheatSheet = lazy(() =>
+  import("./components/FormulaCheatSheet").then((m) => ({ default: m.FormulaCheatSheet }))
+);
+const LegalModal = lazy(() =>
+  import("./components/LegalModal").then((m) => ({ default: m.LegalModal }))
+);
 
 const MODES = [
   { id: "learn", label: "Study Plate", shortLabel: "Plate", icon: BookOpen },
@@ -85,6 +105,7 @@ const MODES = [
 
 export default function App() {
   const sysReduced = useReducedMotion();
+  const { canInstall: canInstallPwa, promptInstall: promptInstallPwa } = usePwaInstall();
 
   // Persisted workspace state with corruption recovery
   const [marks, setMarks] = useState(() =>
@@ -95,6 +116,9 @@ export default function App() {
   );
   const [mistakes, setMistakes] = useState(() =>
     readStorage(STORAGE_KEYS.mistakes, [], (v) => Array.isArray(v))
+  );
+  const [activityLog, setActivityLog] = useState(() =>
+    readStorage(STORAGE_KEYS.activity, {}, (v) => v && typeof v === "object" && !Array.isArray(v))
   );
   const [examDates, setExamDates] = useState(() =>
     readStorage(STORAGE_KEYS.examDates, {}, (v) => v && typeof v === "object" && !Array.isArray(v))
@@ -137,10 +161,11 @@ export default function App() {
       (v) => v && typeof v === "object" && typeof v.workspaceId === "string"
     )
   );
-  const [syncStatus, setSyncStatus] = useState("idle"); // "idle" | "syncing" | "synced" | "error"
+  const [syncStatus, setSyncStatus] = useState("idle");
   const [syncError, setSyncError] = useState("");
+  const [connection, setConnection] = useState(() => getConnectionSnapshot());
 
-  // Merge active built-in courses + local plate overrides + custom/imported courses
+  // Merge courses + local plate overrides
   const courses = useMemo(() => {
     const applyOverrides = (course) => ({
       ...course,
@@ -151,11 +176,9 @@ export default function App() {
     const visibleBuiltins = BUILTIN_COURSES.filter((c) => !hiddenBuiltins.includes(c.id)).map(
       applyOverrides
     );
-    const mergedCustom = customCourses.map(applyOverrides);
-    return [...visibleBuiltins, ...mergedCustom];
+    return [...visibleBuiltins, ...customCourses.map(applyOverrides)];
   }, [hiddenBuiltins, customCourses, plateOverrides]);
 
-  // Navigation state (stable IDs)
   const initialNav = useMemo(() => {
     const saved = readStorage(STORAGE_KEYS.nav, null, (v) => v && typeof v === "object");
     return saved || {};
@@ -167,8 +190,9 @@ export default function App() {
   const [activeTopicId, setActiveTopicId] = useState(
     () => initialNav.topicId || BUILTIN_COURSES[0]?.topics?.[0]?.id || null
   );
-  const [mode, setMode] = useState("learn"); // "learn" | "quiz" | "syllabus"
-  const [drillMode, setDrillMode] = useState("all"); // "all" | "flagged" | "due"
+  const [mode, setMode] = useState("learn");
+  const [quizConfig, setQuizConfig] = useState({ tab: "recall", excerpt: "", filterTag: null, seq: 0 });
+  const [drillMode, setDrillMode] = useState("all");
 
   // Panels & modals
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -180,6 +204,9 @@ export default function App() {
   const [courseModalOpen, setCourseModalOpen] = useState(false);
   const [plateEditorOpen, setPlateEditorOpen] = useState(false);
   const [cloudSyncOpen, setCloudSyncOpen] = useState(false);
+  const [analyticsOpen, setAnalyticsOpen] = useState(false);
+  const [cheatSheetCourse, setCheatSheetCourse] = useState(null);
+  const [legalTab, setLegalTab] = useState(null); // null | "terms" | "privacy" | "ai"
   const [onboardingOpen, setOnboardingOpen] = useState(() => {
     const seen = readStorage(STORAGE_KEYS.onboarded, false, (v) => typeof v === "boolean");
     return !seen;
@@ -200,6 +227,7 @@ export default function App() {
 
   const explainAbortRef = useRef(null);
   const tutorAbortRef = useRef(null);
+  const lastTutorPromptRef = useRef("");
   const toastTimerRef = useRef(null);
 
   // Resolve active course & topic safely
@@ -215,9 +243,7 @@ export default function App() {
       return flagged.length > 0 ? flagged : activeCourse.topics;
     }
     if (drillMode === "due") {
-      const due = activeCourse.topics.filter((t) =>
-        isTopicDue(t.id, marks[t.id], schedule)
-      );
+      const due = activeCourse.topics.filter((t) => isTopicDue(t.id, marks[t.id], schedule));
       return due.length > 0 ? due : activeCourse.topics;
     }
     return activeCourse.topics;
@@ -237,19 +263,12 @@ export default function App() {
     [courses]
   );
   const masteredCount = useMemo(
-    () =>
-      courses.reduce(
-        (sum, c) => sum + c.topics.filter((t) => marks[t.id] === "got").length,
-        0
-      ),
+    () => courses.reduce((sum, c) => sum + c.topics.filter((t) => marks[t.id] === "got").length, 0),
     [courses, marks]
   );
   const flaggedCount = useMemo(
     () =>
-      courses.reduce(
-        (sum, c) => sum + c.topics.filter((t) => marks[t.id] === "review").length,
-        0
-      ),
+      courses.reduce((sum, c) => sum + c.topics.filter((t) => marks[t.id] === "review").length, 0),
     [courses, marks]
   );
   const dueTopicIds = useMemo(
@@ -265,49 +284,58 @@ export default function App() {
     [mistakes, activeCourse?.id]
   );
 
+  // Background health warm-up ping + connection telemetry subscription
+  useEffect(() => {
+    const unsub = subscribeConnectionTelemetry(setConnection);
+    const controller = new AbortController();
+    if (typeof navigator === "undefined" || navigator.onLine) {
+      checkApiHealth(controller.signal).catch(() => {});
+    }
+    return () => {
+      unsub();
+      controller.abort();
+    };
+  }, []);
+
   // Persist changes to localStorage
   useEffect(() => {
     writeStorage(STORAGE_KEYS.marks, marks);
   }, [marks]);
-
   useEffect(() => {
     writeStorage(STORAGE_KEYS.schedule, schedule);
   }, [schedule]);
-
   useEffect(() => {
     writeStorage(STORAGE_KEYS.mistakes, mistakes);
   }, [mistakes]);
-
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.activity, activityLog);
+  }, [activityLog]);
   useEffect(() => {
     writeStorage(STORAGE_KEYS.examDates, examDates);
   }, [examDates]);
-
   useEffect(() => {
     writeStorage(STORAGE_KEYS.plateOverrides, plateOverrides);
   }, [plateOverrides]);
-
   useEffect(() => {
     writeStorage(STORAGE_KEYS.customCourses, customCourses);
   }, [customCourses]);
-
   useEffect(() => {
     writeStorage(STORAGE_KEYS.hiddenCourses, hiddenBuiltins);
   }, [hiddenBuiltins]);
-
   useEffect(() => {
     writeStorage(STORAGE_KEYS.sources, pinnedSources);
   }, [pinnedSources]);
-
   useEffect(() => {
     writeStorage(STORAGE_KEYS.learnerMeta, learnerMeta);
   }, [learnerMeta]);
-
   useEffect(() => {
     writeStorage(STORAGE_KEYS.calibration, calibration);
   }, [calibration]);
-
   useEffect(() => {
-    writeStorage(STORAGE_KEYS.chat, chatMessages.slice(-24));
+    writeStorage(
+      STORAGE_KEYS.chat,
+      chatMessages.slice(-24).map((m) => ({ ...m, streaming: false }))
+    );
   }, [chatMessages]);
 
   useEffect(() => {
@@ -333,6 +361,7 @@ export default function App() {
       plateOverrides,
       mistakes,
       pinnedSources,
+      activityLog,
     }),
     [
       learnerMeta,
@@ -344,13 +373,13 @@ export default function App() {
       plateOverrides,
       mistakes,
       pinnedSources,
+      activityLog,
     ]
   );
 
   const syncWorkspaceId = syncCreds?.workspaceId || "";
   const syncToken = syncCreds?.syncToken || "";
 
-  // Debounced auto-sync to Neon Lakebase Postgres when connected
   useEffect(() => {
     if (!syncWorkspaceId || !syncToken) return;
     if (typeof navigator !== "undefined" && !navigator.onLine) return;
@@ -391,7 +420,7 @@ export default function App() {
     }
   }, [activeCourse, activeTopic]);
 
-  // Apply Cognitive Calibration CSS custom properties live to :root
+  // Apply Cognitive Calibration CSS custom properties live
   useEffect(() => {
     const root = document.documentElement;
     root.style.setProperty("--plate-surface", calibration.plateSurface || "#FFFFFF");
@@ -402,14 +431,12 @@ export default function App() {
     root.style.setProperty("--reading-word-spacing", `${calibration.wordSpacingEm || 0}em`);
   }, [calibration]);
 
-  // Abort in-flight explain requests on topic change
   useEffect(() => {
     return () => {
       explainAbortRef.current?.abort();
     };
   }, [activeTopic?.id]);
 
-  // Cleanup on unmount
   useEffect(() => {
     return () => {
       explainAbortRef.current?.abort();
@@ -422,6 +449,10 @@ export default function App() {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast({ message, undoAction });
     toastTimerRef.current = setTimeout(() => setToast(null), 5000);
+  }, []);
+
+  const recordActivity = useCallback((kind = "review", weight = 1) => {
+    setActivityLog((prev) => logStudyActivity(prev, kind, weight));
   }, []);
 
   const buildTutorProfilePayload = useCallback(() => {
@@ -440,7 +471,8 @@ export default function App() {
       preset: calibration.preset,
       density: calibration.density,
       stance: calibration.stance || "guided",
-      tone: calibration.tone || "blunt",
+      tone: calibration.tone || "natural",
+      voice_style: String(calibration.voiceStyle || "").trim().slice(0, 400),
       exam_format: calibration.examFormat || "theory",
       analogy_domain: calibration.analogyDomain || "none",
       custom_note: mergedNote,
@@ -466,11 +498,19 @@ export default function App() {
     [courses, mode]
   );
 
+  const handleGradeTopic = useCallback(
+    (topicId, level) => {
+      setMarks((prev) => ({ ...prev, [topicId]: level }));
+      setSchedule((prev) => recordReviewSchedule(prev, topicId, level));
+      recordActivity("review", 1);
+    },
+    [recordActivity]
+  );
+
   const handleMarkTopic = useCallback(
     (level) => {
       if (!activeTopic) return;
-      setMarks((prev) => ({ ...prev, [activeTopic.id]: level }));
-      setSchedule((prev) => recordReviewSchedule(prev, activeTopic.id, level));
+      handleGradeTopic(activeTopic.id, level);
       showToast(
         level === "got"
           ? `Mastered "${activeTopic.title}" — scheduled for spaced review.`
@@ -480,7 +520,7 @@ export default function App() {
         setActiveTopicId(activeTopics[activeTopicIndex + 1].id);
       }
     },
-    [activeTopic, activeTopicIndex, activeTopics, showToast]
+    [activeTopic, activeTopicIndex, activeTopics, handleGradeTopic, showToast]
   );
 
   const handleLogMistake = useCallback(
@@ -549,6 +589,9 @@ export default function App() {
       courseModalOpen ||
       plateEditorOpen ||
       cloudSyncOpen ||
+      analyticsOpen ||
+      Boolean(cheatSheetCourse) ||
+      Boolean(legalTab) ||
       onboardingOpen;
 
     const onKeyDown = (e) => {
@@ -578,6 +621,9 @@ export default function App() {
         setCourseModalOpen(false);
         setPlateEditorOpen(false);
         setCloudSyncOpen(false);
+        setAnalyticsOpen(false);
+        setCheatSheetCourse(null);
+        setLegalTab(null);
         setOnboardingOpen(false);
         setMobileNavOpen(false);
         setMobileTutorOpen(false);
@@ -610,6 +656,9 @@ export default function App() {
     courseModalOpen,
     plateEditorOpen,
     cloudSyncOpen,
+    analyticsOpen,
+    cheatSheetCourse,
+    legalTab,
     onboardingOpen,
     handleNextTopic,
     handlePrevTopic,
@@ -646,9 +695,7 @@ export default function App() {
       }
       const targetBuiltin = BUILTIN_COURSES.find((c) => c.id === courseId);
       if (targetBuiltin) {
-        setHiddenBuiltins((prev) =>
-          prev.includes(courseId) ? prev : [...prev, courseId]
-        );
+        setHiddenBuiltins((prev) => (prev.includes(courseId) ? prev : [...prev, courseId]));
         showToast(`Hid "${targetBuiltin.name}" from workspace.`, () => {
           setHiddenBuiltins((prev) => prev.filter((id) => id !== courseId));
         });
@@ -664,9 +711,7 @@ export default function App() {
       if (!targetName) return;
 
       if (action.type === "ADD_COURSE") {
-        const exists = courses.some(
-          (c) => c.name.toLowerCase() === targetName.toLowerCase()
-        );
+        const exists = courses.some((c) => c.name.toLowerCase() === targetName.toLowerCase());
         if (exists) {
           showToast(`"${targetName}" is already in your workspace.`);
           return;
@@ -709,7 +754,7 @@ export default function App() {
     [courses, addCourse, removeCourseById, showToast]
   );
 
-  // Explain Simpler
+  // Explain Simpler (streaming)
   const handleExplainSimpler = async () => {
     if (!activeCourse || !activeTopic) return;
     explainAbortRef.current?.abort();
@@ -719,16 +764,20 @@ export default function App() {
     const targetTopicId = activeTopic.id;
     setExplainState({ topicId: targetTopicId, loading: true, text: "", error: "" });
     try {
-      const res = await sendTutorRequest(
+      const res = await streamTutorRequest(
         {
           task: "explain_selection",
-          message: `Re-explain this concept clearly according to my cognitive profile:\n\n${activeTopic.concept}`,
+          message: `Re-explain this concept clearly according to my study profile:\n\n${activeTopic.concept}`,
           history: [],
           context: `Course: ${activeCourse.name} (${activeCourse.sub}). Topic: ${activeTopic.title}.`,
           profile: buildTutorProfilePayload(),
           groundingMode: "syllabus",
           groundingChunks: [],
           weakSpots: activeWeakSpots,
+        },
+        {
+          onToken: (_t, full) =>
+            setExplainState({ topicId: targetTopicId, loading: true, text: full, error: "" }),
         },
         controller.signal
       );
@@ -744,33 +793,53 @@ export default function App() {
     }
   };
 
-  // Send message to Oris Tutor
-  const handleSendTutorMessage = async (userMessage) => {
+  // Frontier Streaming Tutor Message (with Stop/Resume, zero-duplicate Retry, and Offline fallback)
+  const runTutorStream = async (
+    userMessage,
+    { task = "tutor_chat", appendUser = true, customChunks = null } = {}
+  ) => {
     const trimmed = String(userMessage || "").trim();
     if (!trimmed || tutorLoading) return;
 
     tutorAbortRef.current?.abort();
     const controller = new AbortController();
     tutorAbortRef.current = controller;
+    lastTutorPromptRef.current = trimmed;
 
-    const priorHistory = chatMessages.slice(-10).map((m) => ({
-      role: m.role === "user" ? "user" : "ai",
-      text: m.text,
-    }));
+    const priorHistory = chatMessages
+      .filter((m) => !m.streaming)
+      .slice(-10)
+      .map((m) => ({
+        role: m.role === "user" ? "user" : "ai",
+        text: m.text,
+      }));
 
-    setChatMessages((prev) => [...prev, { role: "user", text: trimmed }]);
+    if (appendUser) {
+      setChatMessages((prev) => [...prev, { role: "user", text: trimmed }]);
+    }
     setTutorLoading(true);
     setTutorError("");
 
-    const allChunks = pinnedSources.flatMap((s) => s.chunks || []);
+    const allChunks = namespaceSourceChunks(pinnedSources);
     const activeChunks =
-      allChunks.length > 0 && groundingMode !== "syllabus"
-        ? retrieveTopChunks(
-            `${trimmed} ${activeTopic?.title || ""}`,
-            allChunks,
-            4
-          )
-        : [];
+      customChunks ||
+      (allChunks.length > 0 && groundingMode !== "syllabus"
+        ? retrieveTopChunks(`${trimmed} ${activeTopic?.title || ""}`, allChunks, 4)
+        : []);
+
+    // Offline Local Studio Synthesis when completely offline
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      const localReply = buildOfflineFallbackReply({
+        topic: activeTopic,
+        groundingChunks: activeChunks,
+      });
+      setChatMessages((prev) => [
+        ...prev,
+        { role: "ai", text: localReply, preset: calibration.preset, offline: true },
+      ]);
+      setTutorLoading(false);
+      return;
+    }
 
     const formulaList = (activeTopic?.formulas || [])
       .map((f, idx) => `[PLATE·F${idx + 1}] ${f}`)
@@ -780,43 +849,122 @@ export default function App() {
         ? `Active Course: ${activeCourse.name} (${activeCourse.sub}). Active Plate: ${activeTopic.title}.\nConcept: ${activeTopic.concept}\nFormulas:\n${formulaList}\nExisting courses: ${courses.map((c) => c.name).join(", ")}.`
         : `Existing courses: ${courses.map((c) => c.name).join(", ")}.`;
 
+    let startedStreaming = false;
     try {
-      const res = await sendTutorRequest(
+      const res = await streamTutorRequest(
         {
-          task: "tutor_chat",
+          task,
           message: trimmed,
           history: priorHistory,
           context: studyContext,
           profile: buildTutorProfilePayload(),
-          groundingMode: activeChunks.length > 0 ? groundingMode : "syllabus",
+          groundingMode:
+            task === "compare_sources"
+              ? "hybrid"
+              : activeChunks.length > 0
+                ? groundingMode
+                : "syllabus",
           groundingChunks: activeChunks,
           weakSpots: activeWeakSpots,
+        },
+        {
+          onToken: (_tok, full) => {
+            if (!startedStreaming) {
+              startedStreaming = true;
+              setChatMessages((prev) => [
+                ...prev,
+                { role: "ai", text: full, preset: calibration.preset, streaming: true },
+              ]);
+            } else {
+              setChatMessages((prev) => {
+                if (prev.length === 0) return prev;
+                const copy = [...prev];
+                const last = copy[copy.length - 1];
+                if (last?.streaming) {
+                  copy[copy.length - 1] = { ...last, text: full };
+                }
+                return copy;
+              });
+            }
+          },
+          onAction: (act) => executeTutorAction(act),
         },
         controller.signal
       );
 
-      setChatMessages((prev) => [
-        ...prev,
-        { role: "ai", text: res.reply, preset: res.preset || calibration.preset },
-      ]);
-
-      if (res.action) {
-        executeTutorAction(res.action);
-      }
+      setChatMessages((prev) => {
+        if (startedStreaming && prev[prev.length - 1]?.streaming) {
+          const copy = [...prev];
+          copy[copy.length - 1] = {
+            role: "ai",
+            text: res.reply,
+            preset: res.preset || calibration.preset,
+            streaming: false,
+          };
+          return copy;
+        }
+        return [
+          ...prev,
+          { role: "ai", text: res.reply, preset: res.preset || calibration.preset },
+        ];
+      });
     } catch (err) {
-      if (err.name === "AbortError") return;
-      setTutorError(err.message || "Connection failed. Please retry.");
+      if (err.name === "AbortError" || controller.signal.aborted) {
+        // Preserve partial reply with a Resume chip
+        setChatMessages((prev) => {
+          if (prev.length > 0 && prev[prev.length - 1]?.streaming) {
+            const copy = [...prev];
+            copy[copy.length - 1] = {
+              ...copy[copy.length - 1],
+              streaming: false,
+              paused: true,
+            };
+            return copy;
+          }
+          return prev;
+        });
+      } else {
+        setTutorError(err.message || "Could not reach Oris Tutor. Tap Retry.");
+      }
     } finally {
       setTutorLoading(false);
     }
   };
 
-  const openTutorAndAsk = (prompt) => {
+  const handleSendTutorMessage = (msg) => runTutorStream(msg, { appendUser: true });
+
+  const handleStopStreaming = () => {
+    tutorAbortRef.current?.abort();
+  };
+
+  const handleRetryLastTutor = () => {
+    const lastUser =
+      lastTutorPromptRef.current ||
+      [...chatMessages].reverse().find((m) => m.role === "user")?.text;
+    if (!lastUser) return;
+    runTutorStream(lastUser, { appendUser: false });
+  };
+
+  const handleCompareSources = () => {
+    if (pinnedSources.length < 2) return;
+    const query = activeTopic ? `${activeTopic.title} ${activeTopic.concept}` : "key definitions formulas concepts";
+    const balanced = retrieveBalancedMultiSourceChunks(query, pinnedSources, 3);
+    runTutorStream(
+      `Compare N1 (${pinnedSources[0].filename}) and N2 (${pinnedSources[1].filename}) for ${activeTopic?.title || "these study notes"}. Highlight notation conflicts, emphasis differences, and a unified exam strategy.`,
+      { task: "compare_sources", appendUser: true, customChunks: balanced }
+    );
+  };
+
+  const openTutorPanel = () => {
     if (window.innerWidth >= 1280) {
       setDesktopTutorOpen(true);
     } else {
       setMobileTutorOpen(true);
     }
+  };
+
+  const openTutorAndAsk = (prompt) => {
+    openTutorPanel();
     handleSendTutorMessage(prompt);
   };
 
@@ -824,6 +972,16 @@ export default function App() {
     setMode("learn");
     setHighlightedFormulaIdx(idx);
     setTimeout(() => setHighlightedFormulaIdx(null), 1600);
+  };
+
+  const launchQuizMode = (tab, { excerpt = "", filterTag = null } = {}) => {
+    setQuizConfig((prev) => ({
+      tab,
+      excerpt,
+      filterTag,
+      seq: prev.seq + 1,
+    }));
+    setMode("quiz");
   };
 
   // Backup Export / Import & Course Deck Sharing
@@ -839,6 +997,7 @@ export default function App() {
       pinnedSources,
       calibration,
       learnerMeta,
+      activityLog,
     });
     const stamp = new Date().toISOString().slice(0, 10);
     downloadJsonFile(`oris-semester-backup-${stamp}.oris.json`, payload);
@@ -856,44 +1015,12 @@ export default function App() {
     showToast(`Exported "${course.name}" deck to share.`);
   };
 
-  const handleImportBackupFile = (rawText) => {
-    const parsed = parseBackupFile(rawText);
-    if (parsed.kind === "course") {
-      const imported = {
-        ...parsed.course,
-        id: `custom-${slugify(parsed.course.name)}-${Date.now().toString(36).slice(-4)}`,
-        builtin: false,
-      };
-      addCourse(imported);
-      setCalibrationOpen(false);
-      return;
-    }
-
-    const d = parsed.data;
-    if (d.marks && typeof d.marks === "object") setMarks(d.marks);
-    if (d.schedule && typeof d.schedule === "object") setSchedule(d.schedule);
-    if (Array.isArray(d.mistakes)) setMistakes(d.mistakes);
-    if (d.examDates && typeof d.examDates === "object") setExamDates(d.examDates);
-    if (d.plateOverrides && typeof d.plateOverrides === "object")
-      setPlateOverrides(d.plateOverrides);
-    if (Array.isArray(d.customCourses)) setCustomCourses(d.customCourses);
-    if (Array.isArray(d.hiddenBuiltins)) setHiddenBuiltins(d.hiddenBuiltins);
-    if (Array.isArray(d.pinnedSources)) setPinnedSources(d.pinnedSources);
-    if (d.calibration && typeof d.calibration === "object") {
-      setCalibration({ ...DEFAULT_CALIBRATION, ...d.calibration });
-    }
-    if (d.learnerMeta && typeof d.learnerMeta === "object") {
-      setLearnerMeta(d.learnerMeta);
-    }
-    setCalibrationOpen(false);
-    showToast("Restored Oris semester backup.");
-  };
-
   const applyRemoteWorkspaceData = useCallback((d) => {
     if (!d || typeof d !== "object") return;
     if (d.marks && typeof d.marks === "object") setMarks(d.marks);
     if (d.schedule && typeof d.schedule === "object") setSchedule(d.schedule);
     if (Array.isArray(d.mistakes)) setMistakes(d.mistakes);
+    if (d.activityLog && typeof d.activityLog === "object") setActivityLog(d.activityLog);
     if (d.examDates && typeof d.examDates === "object") setExamDates(d.examDates);
     if (d.plateOverrides && typeof d.plateOverrides === "object")
       setPlateOverrides(d.plateOverrides);
@@ -907,6 +1034,23 @@ export default function App() {
     }
   }, []);
 
+  const handleImportBackupFile = (rawText) => {
+    const parsed = parseBackupFile(rawText);
+    if (parsed.kind === "course") {
+      const imported = {
+        ...parsed.course,
+        id: `custom-${slugify(parsed.course.name)}-${Date.now().toString(36).slice(-4)}`,
+        builtin: false,
+      };
+      addCourse(imported);
+      setCalibrationOpen(false);
+      return;
+    }
+    applyRemoteWorkspaceData(parsed.data);
+    setCalibrationOpen(false);
+    showToast("Restored Oris semester backup.");
+  };
+
   const handleEnableCloudSync = async () => {
     const res = await createCloudWorkspace(buildCloudSnapshot());
     setSyncCreds({
@@ -919,12 +1063,12 @@ export default function App() {
     showToast("Neon Cloud Sync enabled — copy your Sync Code for your other device.");
   };
 
-  const handleConnectCloudSync = async ({ workspaceId, syncToken }) => {
-    const res = await pullCloudWorkspace({ workspaceId, syncToken });
+  const handleConnectCloudSync = async ({ workspaceId, syncToken: token }) => {
+    const res = await pullCloudWorkspace({ workspaceId, syncToken: token });
     applyRemoteWorkspaceData(res.data);
     setSyncCreds({
       workspaceId,
-      syncToken,
+      syncToken: token,
       lastSyncedAt: res.updated_at || new Date().toISOString(),
     });
     setSyncStatus("synced");
@@ -957,6 +1101,16 @@ export default function App() {
     showToast("Pulled latest workspace from Neon Postgres.");
   };
 
+  const handleDeleteCloudWorkspace = async () => {
+    if (!syncCreds) return;
+    await deleteCloudWorkspace(syncCreds);
+    setSyncCreds(null);
+    setSyncStatus("idle");
+    setSyncError("");
+    setCloudSyncOpen(false);
+    showToast("Permanently deleted cloud workspace from Neon Postgres (local data kept).");
+  };
+
   const handleResetAllData = () => {
     clearOrisStorage();
     setSyncCreds(null);
@@ -965,6 +1119,7 @@ export default function App() {
     setMarks({});
     setSchedule({});
     setMistakes([]);
+    setActivityLog({});
     setExamDates({});
     setPlateOverrides({});
     setCustomCourses([]);
@@ -1007,6 +1162,11 @@ export default function App() {
           syncConnected={Boolean(syncCreds?.workspaceId)}
           syncStatus={syncStatus}
           onOpenCloudSync={() => setCloudSyncOpen(true)}
+          onOpenAnalytics={() => setAnalyticsOpen(true)}
+          onOpenCheatSheet={(c) => setCheatSheetCourse(c || activeCourse)}
+          onOpenLegal={(tab) => setLegalTab(tab || "terms")}
+          canInstallPwa={canInstallPwa}
+          onInstallPwa={promptInstallPwa}
           onSelectCourse={handleSelectCourse}
           onSelectTopic={(tid) => {
             setActiveTopicId(tid);
@@ -1033,7 +1193,7 @@ export default function App() {
         {/* Center Workbench Column */}
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Top Workbench Bar */}
-          <header className="sticky top-0 z-30 border-b border-border bg-bg/95 backdrop-blur-sm">
+          <header className="no-print sticky top-0 z-30 border-b border-border bg-bg/95 backdrop-blur-sm">
             <div className="mx-auto flex max-w-[880px] items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
               <div className="flex min-w-0 items-center gap-2">
                 <button
@@ -1045,7 +1205,6 @@ export default function App() {
                   <Menu size={16} />
                 </button>
 
-                {/* Quick Jump Command Bar Trigger */}
                 <button
                   type="button"
                   onClick={() => setPaletteOpen(true)}
@@ -1054,7 +1213,7 @@ export default function App() {
                   <Search size={14} className="shrink-0" />
                   <span className="truncate">
                     {totalTopics > 0
-                      ? `Search ${totalTopics} plates & formulas...`
+                      ? `Search ${totalTopics} ${totalTopics === 1 ? "plate" : "plates"} & formulas...`
                       : "Search plates, formulas & actions..."}
                   </span>
                   <kbd className="ml-2 hidden rounded border border-border bg-bg px-1.5 py-0.5 font-mono text-[10px] text-muted sm:inline">
@@ -1064,7 +1223,13 @@ export default function App() {
               </div>
 
               <div className="flex shrink-0 items-center gap-2">
-                {/* Cognitive Calibration Trigger */}
+                <FocusTimerPill
+                  onCompleteMinutes={(mins) => {
+                    recordActivity("focus_minute", mins);
+                    showToast(`Logged ${mins}-minute study block.`);
+                  }}
+                />
+
                 <button
                   type="button"
                   onClick={() => setCalibrationOpen(true)}
@@ -1077,7 +1242,6 @@ export default function App() {
                   </span>
                 </button>
 
-                {/* Tutor Toggle */}
                 <button
                   type="button"
                   onClick={() => {
@@ -1100,7 +1264,7 @@ export default function App() {
               </div>
             </div>
 
-            {/* Mode Tabs with Framer Motion layoutId indicator */}
+            {/* Mode Tabs */}
             <nav
               aria-label="Workspace views"
               className="mx-auto flex max-w-[880px] items-center justify-between gap-2 border-t border-border/70 px-4 sm:px-6"
@@ -1165,7 +1329,8 @@ export default function App() {
                 onEditPlate={() => setPlateEditorOpen(true)}
                 onPrevTopic={handlePrevTopic}
                 onNextTopic={handleNextTopic}
-                onSwitchToQuiz={() => setMode("quiz")}
+                onSwitchToQuiz={() => launchQuizMode("recall")}
+                onSwitchToFeynman={() => launchQuizMode("feynman")}
                 onExplainSimpler={handleExplainSimpler}
                 explainState={
                   explainState.topicId === activeTopic?.id
@@ -1177,6 +1342,15 @@ export default function App() {
                     `Explain formula [PLATE·F${num}] (${formula}) in ${activeTopic?.title}, including what every symbol and unit means.`
                   )
                 }
+                onAskExcerpt={(excerpt) =>
+                  openTutorAndAsk(`In ${activeTopic?.title}, explain this passage clearly:\n"${excerpt}"`)
+                }
+                onUnpackExcerpt={(excerpt) =>
+                  openTutorAndAsk(
+                    `Break down this exact passage from ${activeTopic?.title} symbol by symbol and condition by condition:\n"${excerpt}"`
+                  )
+                }
+                onQuizExcerpt={(excerpt) => launchQuizMode("recall", { excerpt })}
                 onVerifyWorking={(working) =>
                   openTutorAndAsk(
                     `Check my working for the worked example in ${activeTopic?.title}:\n\nProblem: ${activeTopic?.eg?.q}\n\nMy attempt:\n${working}\n\nTell me specifically what is right and where any step or unit went wrong.`
@@ -1191,6 +1365,7 @@ export default function App() {
                 onOpenImport={() => setImportOpen(true)}
                 onOpenAddCourse={() => setCourseModalOpen(true)}
                 onOpenCalibration={() => setCalibrationOpen(true)}
+                onOpenCheatSheet={(c) => setCheatSheetCourse(c || activeCourse)}
               />
             )}
 
@@ -1203,16 +1378,26 @@ export default function App() {
             >
               {mode === "quiz" && (
                 <QuizPlate
-                  key={activeTopic?.id || "quiz-empty"}
+                  key={`${activeTopic?.id || "quiz-empty"}-${quizConfig.seq}`}
+                  courses={courses}
                   course={activeCourse}
                   topic={activeTopic}
+                  marks={marks}
+                  schedule={schedule}
+                  mistakes={mistakes}
+                  examDates={examDates}
                   calibration={calibration}
                   pinnedSources={pinnedSources}
                   groundingMode={groundingMode}
                   weakSpots={activeWeakSpots}
+                  initialSubTab={quizConfig.tab}
+                  initialExcerpt={quizConfig.excerpt}
+                  sprintFilterTag={quizConfig.filterTag}
                   onBackToPlate={() => setMode("learn")}
                   onMark={handleMarkTopic}
+                  onGradeTopic={handleGradeTopic}
                   onLogMistake={handleLogMistake}
+                  onRecordActivity={recordActivity}
                   onOpenImport={() => setImportOpen(true)}
                 />
               )}
@@ -1229,7 +1414,7 @@ export default function App() {
             </Suspense>
 
             {/* Desktop Keyboard HUD */}
-            <div className="mt-6 hidden flex-wrap items-center justify-center gap-x-4 gap-y-1 font-mono text-[10px] uppercase tracking-[0.06em] text-muted lg:flex">
+            <div className="no-print mt-6 hidden flex-wrap items-center justify-center gap-x-4 gap-y-1 font-mono text-[10px] uppercase tracking-[0.06em] text-muted lg:flex">
               <span>J / K Next-Prev Plate</span>
               <span>·</span>
               <span>P Peek Setup</span>
@@ -1238,7 +1423,7 @@ export default function App() {
               <span>·</span>
               <span>R Flag Review</span>
               <span>·</span>
-              <span>Ctrl+I Import Notes</span>
+              <span>Ctrl+I Import</span>
               <span>·</span>
               <span>Alt+P Calibrate</span>
               <span>·</span>
@@ -1247,12 +1432,13 @@ export default function App() {
           </main>
         </div>
 
-        {/* Right Grounded Tutor Dock */}
+        {/* Right Grounded Streaming Tutor Dock */}
         <TutorDock
           course={activeCourse}
           topic={activeTopic}
           calibration={calibration}
           weakSpots={activeWeakSpots}
+          connection={connection}
           messages={chatMessages}
           loading={tutorLoading}
           error={tutorError}
@@ -1260,10 +1446,16 @@ export default function App() {
           groundingMode={groundingMode}
           onChangeGroundingMode={setGroundingMode}
           onSendMessage={handleSendTutorMessage}
+          onStopStreaming={handleStopStreaming}
+          onRetryLast={handleRetryLastTutor}
+          onCompareSources={handleCompareSources}
           onClearChat={() => {
             setChatMessages([]);
             setTutorError("");
           }}
+          onUpdateCalibration={(patch) =>
+            setCalibration((prev) => ({ ...prev, ...patch }))
+          }
           onOpenCalibration={() => setCalibrationOpen(true)}
           onOpenImport={() => setImportOpen(true)}
           onJumpFormula={handleJumpFormula}
@@ -1277,7 +1469,7 @@ export default function App() {
       {/* Mobile Sticky 4-Action Workbench Bar */}
       <nav
         aria-label="Mobile quick actions"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-border bg-surface/95 px-2 py-1.5 backdrop-blur-sm xl:hidden"
+        className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-border bg-surface/95 px-2 py-1.5 backdrop-blur-sm xl:hidden"
       >
         <button
           type="button"
@@ -1318,7 +1510,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-16 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full border border-ink bg-ink px-4 py-2 text-xs font-medium text-bg shadow-[var(--shadow-overlay)] xl:bottom-6"
+          className="no-print fixed bottom-16 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full border border-ink bg-ink px-4 py-2 text-xs font-medium text-bg shadow-[var(--shadow-overlay)] xl:bottom-6"
         >
           <span>{toast.message}</span>
           {toast.undoAction && (
@@ -1345,7 +1537,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Lazy-Loaded Modals */}
+      {/* Lazy-Loaded Modals & Drawers */}
       <Suspense fallback={null}>
         {onboardingOpen && (
           <OnboardingModal
@@ -1363,6 +1555,7 @@ export default function App() {
               writeStorage(STORAGE_KEYS.onboarded, true);
               setOnboardingOpen(false);
             }}
+            onOpenLegal={(tab) => setLegalTab(tab || "terms")}
           />
         )}
 
@@ -1370,10 +1563,15 @@ export default function App() {
           <SourceIntakeModal
             open={importOpen}
             onClose={() => setImportOpen(false)}
+            onOpenLegal={(tab) => setLegalTab(tab || "privacy")}
             onPinSource={(src) => {
               setPinnedSources((prev) => [src, ...prev.slice(0, 4)]);
               setGroundingMode("hybrid");
-              showToast(`Pinned "${src.filename}" (${src.chunks.length} section${src.chunks.length === 1 ? "" : "s"}).`);
+              showToast(
+                `Pinned "${src.filename}" (${src.chunks.length} section${
+                  src.chunks.length === 1 ? "" : "s"
+                }).`
+              );
             }}
             onAddCompiledCourse={addCourse}
           />
@@ -1392,6 +1590,7 @@ export default function App() {
               setCalibrationOpen(false);
               setOnboardingOpen(true);
             }}
+            onOpenLegal={(tab) => setLegalTab(tab || "terms")}
             onResetAllData={handleResetAllData}
             onClose={() => setCalibrationOpen(false)}
           />
@@ -1425,6 +1624,10 @@ export default function App() {
             onSelectTopic={(cid, tid) => navigateTo(cid, tid, "learn")}
             onOpenImport={() => setImportOpen(true)}
             onOpenCalibration={() => setCalibrationOpen(true)}
+            onOpenAnalytics={() => setAnalyticsOpen(true)}
+            onLaunchSprint={() => launchQuizMode("sprint")}
+            onOpenCheatSheet={activeCourse ? () => setCheatSheetCourse(activeCourse) : null}
+            onOpenCloudSync={() => setCloudSyncOpen(true)}
             onDrillFlagged={() => {
               setDrillMode("flagged");
               setMode("learn");
@@ -1457,7 +1660,50 @@ export default function App() {
               setCloudSyncOpen(false);
               showToast("Disconnected from Neon Cloud Sync (local data kept).");
             }}
+            onDeleteCloudWorkspace={handleDeleteCloudWorkspace}
+            onOpenLegal={(tab) => setLegalTab(tab || "privacy")}
             onClose={() => setCloudSyncOpen(false)}
+          />
+        )}
+
+        {analyticsOpen && (
+          <AnalyticsDrawer
+            open={analyticsOpen}
+            courses={courses}
+            marks={marks}
+            schedule={schedule}
+            mistakes={mistakes}
+            examDates={examDates}
+            activityLog={activityLog}
+            onLaunchSprint={(tag) => {
+              setAnalyticsOpen(false);
+              launchQuizMode("sprint", { filterTag: tag || null });
+            }}
+            onSelectCourse={(cid) => {
+              setAnalyticsOpen(false);
+              handleSelectCourse(cid);
+            }}
+            onClose={() => setAnalyticsOpen(false)}
+          />
+        )}
+
+        {cheatSheetCourse && (
+          <FormulaCheatSheet
+            open={Boolean(cheatSheetCourse)}
+            course={cheatSheetCourse}
+            mistakes={mistakes}
+            examDate={examDates[cheatSheetCourse.id]}
+            learnerMeta={learnerMeta}
+            onClose={() => setCheatSheetCourse(null)}
+          />
+        )}
+
+        {legalTab && (
+          <LegalModal
+            key={legalTab}
+            open={Boolean(legalTab)}
+            initialTab={legalTab}
+            onClose={() => setLegalTab(null)}
           />
         )}
       </Suspense>
