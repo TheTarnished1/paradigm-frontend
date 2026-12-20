@@ -312,10 +312,22 @@ export function TutorDock({
         {error && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-[10px] border border-accent-rule bg-surface p-3 text-xs text-accent-linen"
+            className="flex items-start justify-between gap-2 rounded-[10px] border border-accent-rule bg-surface p-3 text-xs text-accent-linen"
           >
-            <AlertCircle size={14} className="mt-0.5 shrink-0" />
-            <span>{error}</span>
+            <div className="flex items-start gap-2">
+              <AlertCircle size={14} className="mt-0.5 shrink-0" />
+              <span>{error}</span>
+            </div>
+            {messages.length > 0 && messages[messages.length - 1]?.role === "user" && (
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => onSendMessage(messages[messages.length - 1].text)}
+                className="shrink-0 rounded-[6px] border border-accent-rule px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-ink hover:bg-bg disabled:opacity-40"
+              >
+                Retry
+              </button>
+            )}
           </div>
         )}
 
