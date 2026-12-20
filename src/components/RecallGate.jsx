@@ -12,6 +12,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { LedgerProof } from "./LeadAnchorText";
+import { MISTAKE_TAGS } from "../lib/retention";
 
 export function RecallGate({
   topic,
@@ -19,6 +20,7 @@ export function RecallGate({
   ledgerEquations,
   reducedMotion,
   onMark,
+  onLogMistake,
   onVerifyWorking,
 }) {
   const sysReduced = useReducedMotion();
@@ -26,6 +28,7 @@ export function RecallGate({
 
   const [scratchpad, setScratchpad] = useState("");
   const [stage, setStage] = useState("locked"); // "locked" | "peek" | "unlocked"
+  const [showTagPicker, setShowTagPicker] = useState(false);
 
   const solutionLines = String(topic.eg?.a || "")
     .split("\n")
@@ -183,9 +186,9 @@ export function RecallGate({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => onMark("review")}
+                onClick={() => setShowTagPicker((v) => !v)}
                 className={`inline-flex items-center gap-1.5 rounded-[9px] border px-3.5 py-2 text-xs font-semibold transition-colors ${
-                  markStatus === "review"
+                  markStatus === "review" || showTagPicker
                     ? "border-accent bg-accent text-surface"
                     : "border-accent-rule bg-surface text-accent-linen hover:bg-accent/10"
                 }`}
@@ -213,6 +216,42 @@ export function RecallGate({
               </button>
             </div>
           </div>
+
+          {showTagPicker && (
+            <div className="rounded-[10px] border border-accent-rule/70 bg-surface-subtle p-3">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-accent-linen">
+                  Tag what tripped you up (feeds Oris Tutor)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowTagPicker(false);
+                    onMark("review");
+                  }}
+                  className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted hover:text-ink"
+                >
+                  Skip tag →
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {MISTAKE_TAGS.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => {
+                      onLogMistake?.(tag, scratchpad.slice(0, 120));
+                      setShowTagPicker(false);
+                      onMark("review");
+                    }}
+                    className="rounded-[7px] border border-border-strong bg-surface px-2.5 py-1 text-[11px] font-medium text-ink transition-colors hover:border-ink hover:bg-ink hover:text-bg"
+                  >
+                    {tag}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </motion.div>
       )}
     </div>

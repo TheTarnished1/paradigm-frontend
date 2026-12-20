@@ -12,11 +12,13 @@ import {
   FileText,
   AlertCircle,
   MessageSquare,
+  Pencil,
 } from "lucide-react";
 import { RegistrationTicks } from "./BrandMark";
 import { LeadAnchorText } from "./LeadAnchorText";
 import { RecallGate } from "./RecallGate";
 import { getZoneLabels } from "../lib/presets";
+import { formatNextReview } from "../lib/retention";
 
 export function StudyPlate({
   course,
@@ -24,9 +26,13 @@ export function StudyPlate({
   topicIndex,
   topicCount,
   markStatus,
+  scheduleEntry,
+  isEdited,
   calibration,
   highlightedFormulaIdx,
   onMark,
+  onLogMistake,
+  onEditPlate,
   onPrevTopic,
   onNextTopic,
   onSwitchToQuiz,
@@ -65,6 +71,7 @@ export function StudyPlate({
   const plateCode = `${course.name.toUpperCase().replace(/\s+/g, "-")}.${String(topicIndex + 1).padStart(2, "0")}`;
   const statusLabel =
     markStatus === "got" ? "MASTERED" : markStatus === "review" ? "FLAGGED" : "IN PROGRESS";
+  const dueLabel = formatNextReview(scheduleEntry);
 
   const isDeck = calibration.viewLayout === "deck";
   const effectiveDeckStep = highlightedFormulaIdx != null ? 1 : deckStep;
@@ -118,7 +125,17 @@ export function StudyPlate({
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {dueLabel && (
+              <span className="rounded-[6px] border border-accent-rule/50 bg-surface-subtle px-2 py-0.5 text-[10px] font-medium text-accent-linen">
+                {dueLabel}
+              </span>
+            )}
+            {isEdited && (
+              <span className="rounded-[6px] border border-border bg-surface-subtle px-1.5 py-0.5 text-[9.5px] font-medium text-muted">
+                EDITED
+              </span>
+            )}
             <span
               className={`rounded-[6px] border px-2 py-0.5 text-[10px] font-semibold tracking-[0.08em] ${
                 markStatus === "got"
@@ -130,6 +147,16 @@ export function StudyPlate({
             >
               {statusLabel}
             </span>
+
+            <button
+              type="button"
+              onClick={onEditPlate}
+              title="Edit plate notation or formulas"
+              className="inline-flex items-center gap-1 rounded-[6px] border border-border bg-surface-subtle px-2 py-0.5 text-[10px] font-medium text-ink transition-colors hover:border-ink"
+            >
+              <Pencil size={10} />
+              <span>Edit</span>
+            </button>
 
             <button
               type="button"
@@ -393,6 +420,7 @@ export function StudyPlate({
                 ledgerEquations={calibration.ledgerEquations}
                 reducedMotion={calibration.reducedMotion}
                 onMark={onMark}
+                onLogMistake={onLogMistake}
                 onVerifyWorking={onVerifyWorking}
               />
             </motion.section>

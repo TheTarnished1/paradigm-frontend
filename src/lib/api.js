@@ -38,9 +38,18 @@ export async function sendTutorRequest(
     message,
     history = [],
     context = "",
-    profile = { preset: "deep_academic", density: "balanced", custom_note: "" },
+    profile = {
+      preset: "deep_academic",
+      density: "balanced",
+      stance: "guided",
+      tone: "blunt",
+      exam_format: "theory",
+      analogy_domain: "none",
+      custom_note: "",
+    },
     groundingMode = "syllabus",
     groundingChunks = [],
+    weakSpots = [],
   },
   signal
 ) {
@@ -50,6 +59,10 @@ export async function sendTutorRequest(
       : {
           preset: profile?.preset || "deep_academic",
           density: profile?.density || "balanced",
+          stance: profile?.stance || "guided",
+          tone: profile?.tone || "blunt",
+          exam_format: profile?.exam_format || "theory",
+          analogy_domain: String(profile?.analogy_domain || "none").slice(0, 60),
           custom_note: String(profile?.custom_note || "").slice(0, 2000),
         };
 
@@ -73,6 +86,10 @@ export async function sendTutorRequest(
           locator: String(c.locator || "").slice(0, 64),
           text: String(c.text || "").slice(0, 2500),
         })),
+      weak_spots: (Array.isArray(weakSpots) ? weakSpots : [])
+        .slice(0, 8)
+        .map((w) => String(w || "").trim().slice(0, 120))
+        .filter(Boolean),
     }),
     signal,
   });

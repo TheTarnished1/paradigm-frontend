@@ -115,8 +115,20 @@ export const PRESET_LIST = Object.values(COGNITIVE_PRESETS);
 export const DEFAULT_CALIBRATION = {
   preset: "deep_academic",
   ...COGNITIVE_PRESETS.deep_academic.defaults,
+  stance: "guided", // "direct" | "guided" | "socratic"
+  tone: "blunt", // "blunt" | "warm" | "examiner"
+  examFormat: "theory", // "cbt" | "theory" | "viva"
+  analogyDomain: "none",
   customNote: "",
 };
+
+export const ANALOGY_DOMAINS = [
+  { id: "none", label: "Pure Technical" },
+  { id: "engineering & systems", label: "Engineering" },
+  { id: "everyday life", label: "Everyday Life" },
+  { id: "gaming & strategy", label: "Gaming" },
+  { id: "sports & motion", label: "Sports" },
+];
 
 export function applyPresetToCalibration(prev, presetId) {
   const preset = COGNITIVE_PRESETS[presetId] || COGNITIVE_PRESETS.deep_academic;

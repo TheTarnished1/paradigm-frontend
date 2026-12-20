@@ -4,10 +4,16 @@ const STORAGE_VERSION = 2;
 
 export const STORAGE_KEYS = {
   marks: `oris.marks.v${STORAGE_VERSION}`,
+  schedule: `oris.schedule.v${STORAGE_VERSION}`,
+  mistakes: `oris.mistakes.v${STORAGE_VERSION}`,
+  examDates: `oris.examDates.v${STORAGE_VERSION}`,
+  plateOverrides: `oris.plateOverrides.v${STORAGE_VERSION}`,
   customCourses: `oris.customCourses.v${STORAGE_VERSION}`,
   hiddenCourses: `oris.hiddenCourses.v${STORAGE_VERSION}`,
   sources: `oris.sources.v${STORAGE_VERSION}`,
   calibration: `oris.calibration.v${STORAGE_VERSION}`,
+  learnerMeta: `oris.learnerMeta.v${STORAGE_VERSION}`,
+  onboarded: `oris.onboarded.v${STORAGE_VERSION}`,
   chat: `oris.chat.v${STORAGE_VERSION}`,
   nav: `oris.nav.v${STORAGE_VERSION}`,
 };

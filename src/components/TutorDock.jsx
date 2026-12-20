@@ -40,6 +40,7 @@ export function TutorDock({
   course,
   topic,
   calibration,
+  weakSpots,
   messages,
   loading,
   error,
@@ -135,7 +136,13 @@ export function TutorDock({
           </div>
           {course && topic && (
             <div className="mt-0.5 truncate font-mono text-[10px] text-muted">
-              {course.name} · {topic.title}
+              {course.name} · {(calibration.stance || "guided").toUpperCase()} ·{" "}
+              {(calibration.examFormat || "theory").toUpperCase()}
+            </div>
+          )}
+          {Array.isArray(weakSpots) && weakSpots.length > 0 && (
+            <div className="mt-1 truncate font-mono text-[9.5px] text-accent-linen">
+              Watching: {weakSpots[0]}
             </div>
           )}
         </div>

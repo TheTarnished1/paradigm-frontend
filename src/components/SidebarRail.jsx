@@ -8,9 +8,14 @@ import {
   HardDrive,
   FileText,
   RotateCcw,
+  Calendar,
+  Clock,
+  AlertTriangle,
+  Share2,
 } from "lucide-react";
 import { BrandMark } from "./BrandMark";
 import { MasteryMatrix } from "./MasteryMatrix";
+import { formatExamCountdown } from "../lib/retention";
 
 export function SidebarRail({
   courses,
@@ -20,13 +25,19 @@ export function SidebarRail({
   totalTopics,
   masteredCount,
   flaggedCount,
-  drillFlaggedOnly,
-  onToggleDrillFlagged,
+  dueCount,
+  drillMode,
+  onSetDrillMode,
+  examDate,
+  onChangeExamDate,
+  topWeakSpot,
+  learnerMeta,
   onSelectCourse,
   onSelectTopic,
   onOpenImport,
   onOpenAddCourse,
   onRemoveCourse,
+  onExportCourseDeck,
   hiddenBuiltinCount,
   onRestoreBuiltins,
   pinnedSources,
@@ -35,6 +46,7 @@ export function SidebarRail({
   onCloseMobile,
 }) {
   const masteryPct = totalTopics > 0 ? Math.round((masteredCount / totalTopics) * 100) : 0;
+  const countdown = formatExamCountdown(examDate);
 
   const railContent = (
     <div className="flex h-full flex-col bg-surface-subtle">
@@ -45,7 +57,9 @@ export function SidebarRail({
           <div>
             <div className="text-sm font-bold tracking-[-0.02em] text-ink">Oris</div>
             <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted">
-              Study Workbench
+              {learnerMeta?.department
+                ? `${learnerMeta.level || ""} ${learnerMeta.department}`.trim()
+                : "Study Workbench"}
             </div>
           </div>
         </div>
@@ -83,7 +97,62 @@ export function SidebarRail({
             <HardDrive size={11} className="text-accent" />
             <span>Local cache active · 0 KB</span>
           </div>
+
+          {dueCount > 0 && (
+            <button
+              type="button"
+              onClick={() => onSetDrillMode(drillMode === "due" ? "all" : "due")}
+              className={`mt-2.5 flex w-full items-center justify-between rounded-[8px] border px-2.5 py-1.5 text-left text-[11px] font-semibold transition-colors ${
+                drillMode === "due"
+                  ? "border-ink bg-ink text-bg"
+                  : "border-accent-rule/60 bg-surface-subtle text-accent-linen hover:border-ink hover:text-ink"
+              }`}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Clock size={12} />
+                <span>Due Today</span>
+              </span>
+              <span className="tabular font-mono text-[10.5px]">{dueCount}</span>
+            </button>
+          )}
         </div>
+
+        {/* Active Course Exam Countdown & Weak-Spot Radar */}
+        {activeCourse && (
+          <div className="space-y-2 rounded-[12px] border border-border bg-surface p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-muted">
+                <Calendar size={11} className="text-accent" />
+                <span>{activeCourse.name} Exam</span>
+              </span>
+              {countdown && (
+                <span
+                  className={`tabular font-mono text-[10px] font-semibold uppercase tracking-[0.06em] ${
+                    countdown.urgent ? "text-accent-linen" : "text-ink"
+                  }`}
+                >
+                  {countdown.label}
+                </span>
+              )}
+            </div>
+            <input
+              type="date"
+              aria-label={`Exam date for ${activeCourse.name}`}
+              value={examDate || ""}
+              onChange={(e) => onChangeExamDate(activeCourse.id, e.target.value)}
+              className="w-full rounded-[7px] border border-border bg-surface-subtle px-2 py-1 font-mono text-[11px] text-ink focus:border-ink focus:bg-surface focus:outline-none"
+            />
+            {topWeakSpot && (
+              <div className="flex items-start gap-1.5 rounded-[7px] border border-accent-rule/50 bg-surface-subtle px-2 py-1.5 text-[10.5px] leading-snug text-accent-linen">
+                <AlertTriangle size={12} className="mt-0.5 shrink-0" />
+                <span>
+                  <strong className="font-semibold">{topWeakSpot.tag}</strong> ({topWeakSpot.count}x)
+                  — active in Tutor
+                </span>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Courses List */}
         <section aria-label="Courses" className="space-y-1.5">
@@ -153,15 +222,26 @@ export function SidebarRail({
                     </span>
                   </button>
                   {!course.builtin && (
-                    <button
-                      type="button"
-                      onClick={() => onRemoveCourse(course.id)}
-                      aria-label={`Delete course ${course.name}`}
-                      title={`Delete ${course.name}`}
-                      className="grid size-7 shrink-0 place-items-center rounded-md text-muted opacity-70 hover:bg-surface hover:text-ink hover:opacity-100"
-                    >
-                      <Trash2 size={13} />
-                    </button>
+                    <div className="flex shrink-0 items-center">
+                      <button
+                        type="button"
+                        onClick={() => onExportCourseDeck(course)}
+                        aria-label={`Export ${course.name} deck`}
+                        title={`Share / export ${course.name} (.json)`}
+                        className="grid size-7 place-items-center rounded-md text-muted opacity-70 hover:bg-surface hover:text-ink hover:opacity-100"
+                      >
+                        <Share2 size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onRemoveCourse(course.id)}
+                        aria-label={`Delete course ${course.name}`}
+                        title={`Delete ${course.name}`}
+                        className="grid size-7 place-items-center rounded-md text-muted opacity-70 hover:bg-surface hover:text-ink hover:opacity-100"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
                   )}
                 </li>
               );
@@ -192,8 +272,10 @@ export function SidebarRail({
                 onCloseMobile?.();
               }}
               flaggedCount={flaggedCount}
-              drillFlaggedOnly={drillFlaggedOnly}
-              onToggleDrillFlagged={onToggleDrillFlagged}
+              drillFlaggedOnly={drillMode === "flagged"}
+              onToggleDrillFlagged={() =>
+                onSetDrillMode(drillMode === "flagged" ? "all" : "flagged")
+              }
             />
           </div>
         )}
