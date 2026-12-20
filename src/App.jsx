@@ -1208,10 +1208,11 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setPaletteOpen(true)}
-                  className="flex min-w-0 items-center gap-2 rounded-[10px] border border-border bg-surface px-3 py-2 text-left text-xs text-muted transition-colors hover:border-border-strong hover:text-ink"
+                  aria-label="Search plates, formulas and actions"
+                  className="flex min-w-0 items-center gap-2 rounded-[10px] border border-border bg-surface px-2.5 py-2 text-left text-xs text-muted transition-colors hover:border-border-strong hover:text-ink sm:px-3"
                 >
                   <Search size={14} className="shrink-0" />
-                  <span className="truncate">
+                  <span className="hidden truncate sm:inline">
                     {totalTopics > 0
                       ? `Search ${totalTopics} ${totalTopics === 1 ? "plate" : "plates"} & formulas...`
                       : "Search plates, formulas & actions..."}

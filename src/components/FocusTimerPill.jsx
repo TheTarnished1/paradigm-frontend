@@ -130,13 +130,13 @@ export function FocusTimerPill({ onCompleteMinutes }) {
   };
 
   return (
-    <div ref={containerRef} className="relative hidden md:block">
+    <div ref={containerRef} className="relative">
       <div className="flex items-center rounded-[10px] border border-border bg-surface text-xs">
         <button
           type="button"
           onClick={toggleRun}
           aria-label={running ? "Pause focus block" : "Start focus block"}
-          className="inline-flex items-center gap-1.5 px-2.5 py-2 font-mono text-[11px] font-semibold text-ink transition-transform active:scale-[0.97]"
+          className="inline-flex items-center gap-1.5 px-2 py-2 font-mono text-[11px] font-semibold text-ink transition-transform active:scale-[0.97] sm:px-2.5"
         >
           {running ? (
             <Pause size={12} className="text-accent" />

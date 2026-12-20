@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import {
   X,
   FileUp,
@@ -11,9 +11,11 @@ import {
   WifiOff,
   AlertCircle,
   Check,
+  Camera,
 } from "lucide-react";
 import { uploadStudyFile, compileNotesDeck } from "../lib/api";
 import { chunkRawText, compileNotesLocally } from "../lib/localDeckCompiler";
+import { isImageFile, prepareStudyPhoto } from "../lib/imagePrep";
 import { slugify } from "../data/courses";
 
 const MAX_CLIENT_PDF_BYTES = 4 * 1024 * 1024;
@@ -25,9 +27,10 @@ export function SourceIntakeModal({
   onAddCompiledCourse,
   onOpenLegal,
 }) {
-  const [inputTab, setInputTab] = useState("upload"); // "upload" | "paste"
+  const [inputTab, setInputTab] = useState("upload"); // "upload" | "photo" | "paste"
   const [targetPath, setTargetPath] = useState("deck"); // "deck" | "grounding"
   const [selectedFile, setSelectedFile] = useState(null);
+  const [photoMeta, setPhotoMeta] = useState(null); // { file, previewUrl, originalKB, compressedKB, width, height }
   const [pastedText, setPastedText] = useState("");
   const [deckTitle, setDeckTitle] = useState("");
   const [deckSubtitle, setDeckSubtitle] = useState("");
@@ -35,11 +38,21 @@ export function SourceIntakeModal({
   const [statusNote, setStatusNote] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const fileInputRef = useRef(null);
+  const photoInputRef = useRef(null);
+  const cameraInputRef = useRef(null);
+
+  useEffect(() => {
+    const url = photoMeta?.previewUrl;
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [photoMeta]);
 
   if (!open) return null;
 
   const resetForm = () => {
     setSelectedFile(null);
+    setPhotoMeta(null);
     setPastedText("");
     setDeckTitle("");
     setDeckSubtitle("");
@@ -47,15 +60,47 @@ export function SourceIntakeModal({
     setStatusNote("");
   };
 
-  const handleFileChange = (e) => {
+  const handlePhotoSelect = async (e) => {
     const file = e.target.files?.[0];
     setErrorMsg("");
     setStatusNote("");
     if (!file) return;
 
+    try {
+      setStatusNote("Optimizing photo for fast mobile upload...");
+      const prepared = await prepareStudyPhoto(file);
+      setPhotoMeta(prepared);
+      setSelectedFile(null);
+      setStatusNote("");
+      if (!deckTitle.trim()) {
+        const base = (file.name || "Board Notes")
+          .replace(/\.(png|jpe?g|webp)$/i, "")
+          .replace(/[_-]+/g, " ");
+        setDeckTitle(base.slice(0, 48));
+      }
+    } catch (err) {
+      setStatusNote("");
+      setErrorMsg(err.message || "Could not prepare that image.");
+    } finally {
+      if (e.target) e.target.value = "";
+    }
+  };
+
+  const handleFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    setErrorMsg("");
+    setStatusNote("");
+    if (!file) return;
+
+    if (isImageFile(file)) {
+      setInputTab("photo");
+      await handlePhotoSelect(e);
+      return;
+    }
+
     const lower = file.name.toLowerCase();
     if (!lower.endsWith(".pdf") && !lower.endsWith(".txt") && !lower.endsWith(".md")) {
-      setErrorMsg("Supported formats: .pdf, .txt, or .md.");
+      setErrorMsg("Supported formats: .pdf, .txt, .md, or photo (.png, .jpg, .webp).");
       return;
     }
     if (lower.endsWith(".pdf") && file.size > MAX_CLIENT_PDF_BYTES) {
@@ -64,6 +109,7 @@ export function SourceIntakeModal({
     }
 
     setSelectedFile(file);
+    setPhotoMeta(null);
     if (!deckTitle.trim()) {
       const base = file.name.replace(/\.(pdf|txt|md)$/i, "").replace(/[_-]+/g, " ");
       setDeckTitle(base.slice(0, 48));
@@ -84,6 +130,24 @@ export function SourceIntakeModal({
         chunks,
         charCount: clean.length,
         truncated: clean.length > 30000,
+      };
+    }
+
+    if (inputTab === "photo") {
+      if (!photoMeta?.file) {
+        throw new Error("Snap or choose a notebook/whiteboard photo first.");
+      }
+      setStatusNote("Reading handwriting & equations from photo...");
+      const res = await uploadStudyFile(photoMeta.file);
+      return {
+        filename: res.filename || photoMeta.file.name,
+        extractedText: res.extracted_text || "",
+        chunks:
+          Array.isArray(res.chunks) && res.chunks.length > 0
+            ? res.chunks
+            : chunkRawText(res.extracted_text || "", photoMeta.file.name),
+        charCount: res.char_count || (res.extracted_text || "").length,
+        truncated: Boolean(res.truncated),
       };
     }
 
@@ -150,7 +214,7 @@ export function SourceIntakeModal({
 
       // Path B: Compile into native Oris Study Plates
       const title =
-        deckTitle.trim() || material.filename.replace(/\.(pdf|txt|md)$/i, "");
+        deckTitle.trim() || material.filename.replace(/\.(pdf|txt|md|png|jpe?g|webp)$/i, "");
       const subtitle = deckSubtitle.trim() || "Imported Study Notes";
 
       if (preferOfflineParse || !navigator.onLine) {
@@ -306,10 +370,11 @@ export function SourceIntakeModal({
           </div>
 
           {/* Input Surface Tabs */}
-          <div className="flex border-b border-border">
+          <div className="flex flex-wrap border-b border-border">
             {[
-              { id: "upload", label: "Upload PDF / TXT / MD" },
-              { id: "paste", label: "Paste Raw Notes (0 KB)" },
+              { id: "upload", label: "PDF / TXT / MD" },
+              { id: "photo", label: "Notebook / Board Photo" },
+              { id: "paste", label: "Paste Notes (0 KB)" },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -334,7 +399,7 @@ export function SourceIntakeModal({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown"
+                accept=".pdf,.txt,.md,.png,.jpg,.jpeg,.webp,application/pdf,text/plain,text/markdown,image/png,image/jpeg,image/webp"
                 onChange={handleFileChange}
                 className="sr-only"
                 id="oris-file-upload"
@@ -345,7 +410,7 @@ export function SourceIntakeModal({
               >
                 <FileUp size={20} className="text-accent" />
                 <div className="mt-2 text-xs font-semibold text-ink">
-                  {selectedFile ? selectedFile.name : "Choose a PDF, TXT, or Markdown file"}
+                  {selectedFile ? selectedFile.name : "Choose a PDF, TXT, Markdown, or Photo"}
                 </div>
                 <div className="tabular mt-1 font-mono text-[10px] text-muted">
                   {selectedFile
@@ -357,6 +422,79 @@ export function SourceIntakeModal({
                     : "PDF max 4 MB · TXT/MD parsed instantly in browser"}
                 </div>
               </label>
+            </div>
+          ) : inputTab === "photo" ? (
+            <div className="space-y-3">
+              <input
+                ref={cameraInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                capture="environment"
+                onChange={handlePhotoSelect}
+                className="sr-only"
+                id="oris-photo-camera"
+              />
+              <input
+                ref={photoInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handlePhotoSelect}
+                className="sr-only"
+                id="oris-photo-gallery"
+              />
+
+              {photoMeta ? (
+                <div className="rounded-[12px] border border-border bg-surface-subtle p-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-semibold text-ink">
+                        {photoMeta.file.name}
+                      </div>
+                      <div className="tabular font-mono text-[10px] text-muted">
+                        {photoMeta.width}×{photoMeta.height}px · {photoMeta.compressedKB} KB
+                        {photoMeta.compressedKB < photoMeta.originalKB
+                          ? ` (compressed from ${photoMeta.originalKB} KB)`
+                          : ""}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPhotoMeta(null)}
+                      className="rounded-[7px] border border-border bg-surface px-2 py-1 font-mono text-[10px] text-muted hover:border-ink hover:text-ink"
+                    >
+                      Replace
+                    </button>
+                  </div>
+                  <img
+                    src={photoMeta.previewUrl}
+                    alt="Selected notebook or board preview"
+                    className="max-h-44 w-full rounded-[8px] border border-border bg-surface object-contain"
+                  />
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <label
+                    htmlFor="oris-photo-camera"
+                    className="flex cursor-pointer flex-col items-center justify-center rounded-[12px] border border-dashed border-accent-rule bg-surface-subtle px-4 py-6 text-center transition-colors hover:border-ink"
+                  >
+                    <Camera size={20} className="text-accent" />
+                    <div className="mt-2 text-xs font-semibold text-ink">Snap Board / Notebook</div>
+                    <div className="mt-0.5 font-mono text-[10px] text-muted">
+                      Opens phone camera · auto-compressed
+                    </div>
+                  </label>
+                  <label
+                    htmlFor="oris-photo-gallery"
+                    className="flex cursor-pointer flex-col items-center justify-center rounded-[12px] border border-dashed border-border-strong bg-surface-subtle px-4 py-6 text-center transition-colors hover:border-ink"
+                  >
+                    <FileUp size={20} className="text-accent" />
+                    <div className="mt-2 text-xs font-semibold text-ink">Upload Saved Photo</div>
+                    <div className="mt-0.5 font-mono text-[10px] text-muted">
+                      PNG, JPG, or WebP · OCR + equations
+                    </div>
+                  </label>
+                </div>
+              )}
             </div>
           ) : (
             <div>
@@ -434,9 +572,9 @@ export function SourceIntakeModal({
           )}
 
           <p className="m-0 text-[11px] leading-relaxed text-muted">
-            Offline paste &amp; Instant Offline Parse stay 100% on your device. PDF extraction and
-            AI Deck Compile process your note text via our API. Only import notes you have the
-            right to use for personal study.{" "}
+            Offline paste &amp; Instant Offline Parse stay 100% on your device. PDF extraction,
+            photo OCR, and AI Deck Compile process your note content via our API. Only import notes
+            you have the right to use for personal study.{" "}
             {onOpenLegal && (
               <button
                 type="button"

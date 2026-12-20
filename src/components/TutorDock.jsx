@@ -14,6 +14,7 @@ import {
   GitCompare,
   Play,
   Quote,
+  Volume2,
 } from "lucide-react";
 import {
   COGNITIVE_PRESETS,
@@ -22,6 +23,7 @@ import {
   getTutorVoiceMeta,
 } from "../lib/presets";
 import { findChunkByCitation } from "../lib/retriever";
+import { useAudioStudy } from "../lib/audioStudy";
 import { RichAcademicText } from "./RichAcademicText";
 
 export function TutorDock({
@@ -53,6 +55,7 @@ export function TutorDock({
   const [draft, setDraft] = useState("");
   const [previewChunk, setPreviewChunk] = useState(null);
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const audio = useAudioStudy();
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
 
@@ -489,10 +492,46 @@ export function TutorDock({
               <span className={msg.role === "user" ? "text-ink" : "text-accent"}>
                 {msg.role === "user" ? "YOU" : msg.offline ? "ORIS LOCAL STUDIO" : "ORIS TUTOR"}
               </span>
-              {msg.preset && msg.role !== "user" && (
-                <span className="text-muted">
-                  {msg.streaming ? "STREAMING" : msg.preset.replace("_", " ")}
-                </span>
+              {msg.role !== "user" && (
+                <div className="flex items-center gap-2">
+                  {audio.supported && !msg.streaming && msg.text && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const key = `tutor-msg-${i}`;
+                        if (audio.activeKey === key && audio.status === "playing") {
+                          audio.stop();
+                        } else {
+                          audio.speak(msg.text, key);
+                        }
+                      }}
+                      aria-label={
+                        audio.activeKey === `tutor-msg-${i}` && audio.status === "playing"
+                          ? "Stop reading reply aloud"
+                          : "Listen to reply aloud"
+                      }
+                      title="Listen aloud (0 KB offline)"
+                      className="inline-flex items-center gap-1 rounded border border-border bg-surface px-1.5 py-0.5 text-[9px] text-muted transition-colors hover:border-ink hover:text-ink"
+                    >
+                      {audio.activeKey === `tutor-msg-${i}` && audio.status === "playing" ? (
+                        <>
+                          <Square size={8} fill="currentColor" />
+                          <span>Stop</span>
+                        </>
+                      ) : (
+                        <>
+                          <Volume2 size={9} />
+                          <span>Listen</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                  {msg.preset && (
+                    <span className="text-muted">
+                      {msg.streaming ? "STREAMING" : msg.preset.replace("_", " ")}
+                    </span>
+                  )}
+                </div>
               )}
             </div>
             <div className="text-[13px] leading-[1.68] text-ink">

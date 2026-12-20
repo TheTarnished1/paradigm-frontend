@@ -19,6 +19,7 @@ import {
   Activity,
   Printer,
   Mic,
+  Volume2,
 } from "lucide-react";
 import { RegistrationTicks } from "./BrandMark";
 import { LeadAnchorText } from "./LeadAnchorText";
@@ -30,6 +31,9 @@ import { formatNextReview } from "../lib/retention";
 
 const DiagramLab = lazy(() =>
   import("./DiagramLab").then((m) => ({ default: m.DiagramLab }))
+);
+const AudioStudyBar = lazy(() =>
+  import("./AudioStudyBar").then((m) => ({ default: m.AudioStudyBar }))
 );
 
 export function StudyPlate({
@@ -70,6 +74,7 @@ export function StudyPlate({
   const [focusedZone, setFocusedZone] = useState(0);
   const [diagramOpen, setDiagramOpen] = useState(false);
   const [diagramExpr, setDiagramExpr] = useState("");
+  const [audioOpen, setAudioOpen] = useState(false);
   const formulaRefs = useRef({});
   const plateRef = useRef(null);
   const progressBarRef = useRef(null);
@@ -319,6 +324,20 @@ export function StudyPlate({
 
             <button
               type="button"
+              onClick={() => setAudioOpen((v) => !v)}
+              title="Listen to this study plate aloud (0 KB offline audio)"
+              className={`inline-flex items-center gap-1 rounded-[6px] border px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                audioOpen
+                  ? "border-ink bg-ink text-bg"
+                  : "border-border bg-surface-subtle text-ink hover:border-ink"
+              }`}
+            >
+              <Volume2 size={10} />
+              <span>Listen</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setDiagramOpen((v) => !v)}
               title="Open interactive SVG Diagram & Graph Lab"
               className={`inline-flex items-center gap-1 rounded-[6px] border px-2 py-0.5 text-[10px] font-medium transition-colors ${
@@ -421,6 +440,13 @@ export function StudyPlate({
           </nav>
         )}
       </header>
+
+      {/* Expandable Audio Study Bar (0 KB Offline Read-Aloud) */}
+      {audioOpen && (
+        <Suspense fallback={null}>
+          <AudioStudyBar key={topic.id} topic={topic} onClose={() => setAudioOpen(false)} />
+        </Suspense>
+      )}
 
       {/* Expandable Interactive Blueprint Diagram Lab (Lazy-Loaded) */}
       {diagramOpen && (
