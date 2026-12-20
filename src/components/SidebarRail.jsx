@@ -170,83 +170,92 @@ export function SidebarRail({
             </button>
           </div>
 
-          <ul className="m-0 list-none space-y-1 p-0">
-            {courses.map((course) => {
-              const isSelected = activeCourse?.id === course.id;
-              const done = course.topics.filter((t) => marks[t.id] === "got").length;
-              return (
-                <li key={course.id} className="group flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSelectCourse(course.id);
-                      onCloseMobile?.();
-                    }}
-                    className={`flex min-w-0 flex-1 items-center justify-between gap-2 rounded-[10px] border px-2.5 py-2 text-left transition-colors ${
-                      isSelected
-                        ? "border-ink bg-ink text-bg"
-                        : "border-transparent bg-transparent text-ink hover:border-border hover:bg-surface"
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate text-[13px] font-semibold">
-                          {course.name}
-                        </span>
-                        {!course.builtin && (
-                          <span
-                            className={`shrink-0 rounded px-1 py-0.2 font-mono text-[9px] uppercase tracking-[0.06em] ${
-                              isSelected
-                                ? "bg-accent-rule/30 text-bg"
-                                : "bg-accent/12 text-accent-linen"
-                            }`}
-                          >
-                            Notes
-                          </span>
-                        )}
-                      </div>
-                      <div
-                        className={`truncate text-[11px] ${
-                          isSelected ? "text-bg/75" : "text-muted"
-                        }`}
-                      >
-                        {course.sub}
-                      </div>
-                    </div>
-                    <span
-                      className={`tabular shrink-0 font-mono text-[11px] ${
-                        isSelected ? "text-bg/85" : "text-muted"
+          {courses.length === 0 ? (
+            <div className="rounded-[10px] border border-dashed border-border-strong bg-surface px-3 py-4 text-center">
+              <div className="text-xs font-medium text-ink">No courses yet</div>
+              <p className="mt-1 mb-0 text-[11px] leading-snug text-muted">
+                Import lecture notes below or create a blank course to start.
+              </p>
+            </div>
+          ) : (
+            <ul className="m-0 list-none space-y-1 p-0">
+              {courses.map((course) => {
+                const isSelected = activeCourse?.id === course.id;
+                const done = course.topics.filter((t) => marks[t.id] === "got").length;
+                return (
+                  <li key={course.id} className="group flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelectCourse(course.id);
+                        onCloseMobile?.();
+                      }}
+                      className={`flex min-w-0 flex-1 items-center justify-between gap-2 rounded-[10px] border px-2.5 py-2 text-left transition-colors ${
+                        isSelected
+                          ? "border-ink bg-ink text-bg"
+                          : "border-transparent bg-transparent text-ink hover:border-border hover:bg-surface"
                       }`}
                     >
-                      {done}/{course.topics.length}
-                    </span>
-                  </button>
-                  {!course.builtin && (
-                    <div className="flex shrink-0 items-center">
-                      <button
-                        type="button"
-                        onClick={() => onExportCourseDeck(course)}
-                        aria-label={`Export ${course.name} deck`}
-                        title={`Share / export ${course.name} (.json)`}
-                        className="grid size-7 place-items-center rounded-md text-muted opacity-70 hover:bg-surface hover:text-ink hover:opacity-100"
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate text-[13px] font-semibold">
+                            {course.name}
+                          </span>
+                          {!course.builtin && (
+                            <span
+                              className={`shrink-0 rounded px-1 py-0.2 font-mono text-[9px] uppercase tracking-[0.06em] ${
+                                isSelected
+                                  ? "bg-accent-rule/30 text-bg"
+                                  : "bg-accent/12 text-accent-linen"
+                              }`}
+                            >
+                              Notes
+                            </span>
+                          )}
+                        </div>
+                        <div
+                          className={`truncate text-[11px] ${
+                            isSelected ? "text-bg/75" : "text-muted"
+                          }`}
+                        >
+                          {course.sub}
+                        </div>
+                      </div>
+                      <span
+                        className={`tabular shrink-0 font-mono text-[11px] ${
+                          isSelected ? "text-bg/85" : "text-muted"
+                        }`}
                       >
-                        <Share2 size={12} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onRemoveCourse(course.id)}
-                        aria-label={`Delete course ${course.name}`}
-                        title={`Delete ${course.name}`}
-                        className="grid size-7 place-items-center rounded-md text-muted opacity-70 hover:bg-surface hover:text-ink hover:opacity-100"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+                        {done}/{course.topics.length}
+                      </span>
+                    </button>
+                    {!course.builtin && (
+                      <div className="flex shrink-0 items-center">
+                        <button
+                          type="button"
+                          onClick={() => onExportCourseDeck(course)}
+                          aria-label={`Export ${course.name} deck`}
+                          title={`Share / export ${course.name} (.json)`}
+                          className="grid size-7 place-items-center rounded-md text-muted opacity-70 hover:bg-surface hover:text-ink hover:opacity-100"
+                        >
+                          <Share2 size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onRemoveCourse(course.id)}
+                          aria-label={`Delete course ${course.name}`}
+                          title={`Delete ${course.name}`}
+                          className="grid size-7 place-items-center rounded-md text-muted opacity-70 hover:bg-surface hover:text-ink hover:opacity-100"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
 
           {hiddenBuiltinCount > 0 && (
             <button

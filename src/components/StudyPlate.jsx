@@ -13,6 +13,9 @@ import {
   AlertCircle,
   MessageSquare,
   Pencil,
+  FileUp,
+  Plus,
+  Sliders,
 } from "lucide-react";
 import { RegistrationTicks } from "./BrandMark";
 import { LeadAnchorText } from "./LeadAnchorText";
@@ -41,6 +44,9 @@ export function StudyPlate({
   onAskAboutFormula,
   onVerifyWorking,
   onToggleLayout,
+  onOpenImport,
+  onOpenAddCourse,
+  onOpenCalibration,
 }) {
   const sysReduced = useReducedMotion();
   const skipMotion = calibration.reducedMotion || sysReduced;
@@ -61,9 +67,92 @@ export function StudyPlate({
 
   if (!course || !topic) {
     return (
-      <div className="oris-plate relative rounded-[16px] border border-border p-8 text-center">
-        <p className="text-sm text-muted">Select a course or import notes to begin studying.</p>
-      </div>
+      <article
+        aria-label="Empty Oris study studio"
+        className="oris-plate relative rounded-[16px] border border-border px-6 py-8 sm:px-9 sm:py-10"
+      >
+        <RegistrationTicks />
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3 font-mono text-[11px] uppercase tracking-[0.08em] text-muted">
+          <span className="font-semibold text-accent">PLATE 00.00 · CLEAN WORKBENCH</span>
+          <span>0 COURSES LOADED</span>
+        </div>
+
+        <h1
+          className="mt-5 mb-2 font-bold tracking-[-0.025em] text-ink"
+          style={{ fontSize: "clamp(1.6rem, 3vw, 2.35rem)", lineHeight: 1.1 }}
+        >
+          Your study studio is clear.
+        </h1>
+
+        <p className="oris-reading-prose m-0 text-sm text-muted">
+          Oris ships with zero pre-loaded notes so every workspace belongs strictly to your courses,
+          your lecturer&apos;s notation, and how your brain works best.
+        </p>
+
+        <div className="mt-6 flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onOpenImport}
+            className="inline-flex items-center gap-2 rounded-[10px] bg-ink px-4 py-2.5 text-xs font-semibold text-bg transition-opacity hover:opacity-90"
+          >
+            <FileUp size={14} />
+            <span>Import Lecture Notes</span>
+            <kbd className="hidden rounded bg-bg/15 px-1.5 py-0.5 font-mono text-[10px] text-bg/85 sm:inline">
+              Ctrl+I
+            </kbd>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenAddCourse}
+            className="inline-flex items-center gap-1.5 rounded-[10px] border border-border-strong bg-surface px-4 py-2.5 text-xs font-semibold text-ink transition-colors hover:border-ink"
+          >
+            <Plus size={14} />
+            <span>Create Course</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenCalibration}
+            className="inline-flex items-center gap-1.5 rounded-[10px] border border-border bg-surface-subtle px-3.5 py-2.5 text-xs font-medium text-muted transition-colors hover:border-ink hover:text-ink"
+          >
+            <Sliders size={13} className="text-accent" />
+            <span>Calibrate Tutor</span>
+          </button>
+        </div>
+
+        <ol className="mt-8 grid list-none grid-cols-1 gap-3 border-t border-border p-0 pt-6 sm:grid-cols-3">
+          {[
+            {
+              step: "01",
+              title: "Import any notes",
+              body: "Upload PDF, TXT, or Markdown — or paste class notes offline at 0 KB.",
+            },
+            {
+              step: "02",
+              title: "Compile study plates",
+              body: "Principles, formulas, exam traps, and sealed Recall Gate proofs built automatically.",
+            },
+            {
+              step: "03",
+              title: "Adapt Oris Tutor",
+              body: "Tune neurodivergent or neurotypical reading ergonomics, Socratic stance, and weak-spot tracking.",
+            },
+          ].map((item) => (
+            <li
+              key={item.step}
+              className="rounded-[12px] border border-border bg-surface-subtle p-3.5"
+            >
+              <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-accent">
+                {item.step}
+              </div>
+              <div className="mt-1 text-xs font-bold text-ink">{item.title}</div>
+              <p className="mt-1 mb-0 text-[11.5px] leading-relaxed text-muted">{item.body}</p>
+            </li>
+          ))}
+        </ol>
+      </article>
     );
   }
 

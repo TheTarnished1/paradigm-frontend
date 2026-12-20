@@ -12,6 +12,7 @@ import {
   Lock,
   Play,
   Flag,
+  FileUp,
 } from "lucide-react";
 import { RegistrationTicks } from "./BrandMark";
 import { COGNITIVE_PRESETS } from "../lib/presets";
@@ -35,6 +36,7 @@ export function QuizPlate({
   onBackToPlate,
   onMark,
   onLogMistake,
+  onOpenImport,
 }) {
   const [quizTab, setQuizTab] = useState("recall"); // "recall" | "exam"
   const [stage, setStage] = useState("idle"); // "idle" | "loading" | "ready" | "checking" | "done" | "error"
@@ -71,7 +73,34 @@ export function QuizPlate({
     return () => clearInterval(id);
   }, [timerRunning, secondsLeft]);
 
-  if (!course || !topic) return null;
+  if (!course || !topic) {
+    return (
+      <article className="oris-plate relative rounded-[16px] border border-border px-6 py-8 sm:px-8">
+        <RegistrationTicks />
+        <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-accent">
+          ACTIVE RECALL &amp; TIMED EXAM
+        </div>
+        <h1
+          className="mt-2 mb-2 font-bold tracking-[-0.025em] text-ink"
+          style={{ fontSize: "clamp(1.35rem, 2.3vw, 1.9rem)", lineHeight: 1.14 }}
+        >
+          No study plates to quiz yet.
+        </h1>
+        <p className="oris-reading-prose m-0 text-sm text-muted">
+          Import your lecture notes or create a course first, then drill individual plates or run
+          timed 6-mark past-question exams here.
+        </p>
+        <button
+          type="button"
+          onClick={onOpenImport}
+          className="mt-5 inline-flex items-center gap-2 rounded-[10px] bg-ink px-4 py-2.5 text-xs font-semibold text-bg hover:opacity-90"
+        >
+          <FileUp size={14} />
+          <span>Import Lecture Notes</span>
+        </button>
+      </article>
+    );
+  }
 
   const preset = COGNITIVE_PRESETS[calibration.preset] || COGNITIVE_PRESETS.deep_academic;
   const allChunks = pinnedSources.flatMap((s) => s.chunks || []);

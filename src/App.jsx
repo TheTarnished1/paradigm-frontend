@@ -145,10 +145,10 @@ export default function App() {
   }, []);
 
   const [activeCourseId, setActiveCourseId] = useState(
-    () => initialNav.courseId || BUILTIN_COURSES[0].id
+    () => initialNav.courseId || BUILTIN_COURSES[0]?.id || null
   );
   const [activeTopicId, setActiveTopicId] = useState(
-    () => initialNav.topicId || BUILTIN_COURSES[0].topics[0].id
+    () => initialNav.topicId || BUILTIN_COURSES[0]?.topics?.[0]?.id || null
   );
   const [mode, setMode] = useState("learn"); // "learn" | "quiz" | "syllabus"
   const [drillMode, setDrillMode] = useState("all"); // "all" | "flagged" | "due"
@@ -809,10 +809,10 @@ export default function App() {
     setLearnerMeta({ name: "", department: "", level: "100L" });
     setCalibration(DEFAULT_CALIBRATION);
     setChatMessages([]);
-    setActiveCourseId(BUILTIN_COURSES[0].id);
-    setActiveTopicId(BUILTIN_COURSES[0].topics[0].id);
+    setActiveCourseId(BUILTIN_COURSES[0]?.id || null);
+    setActiveTopicId(BUILTIN_COURSES[0]?.topics?.[0]?.id || null);
     setCalibrationOpen(false);
-    showToast("Workspace reset to default curriculum.");
+    showToast("Workspace cleared.");
   };
 
   const activePreset =
@@ -886,7 +886,9 @@ export default function App() {
                 >
                   <Search size={14} className="shrink-0" />
                   <span className="truncate">
-                    Search {totalTopics} plates &amp; formulas...
+                    {totalTopics > 0
+                      ? `Search ${totalTopics} plates & formulas...`
+                      : "Search plates, formulas & actions..."}
                   </span>
                   <kbd className="ml-2 hidden rounded border border-border bg-bg px-1.5 py-0.5 font-mono text-[10px] text-muted sm:inline">
                     Ctrl+K
@@ -1019,6 +1021,9 @@ export default function App() {
                     viewLayout: prev.viewLayout === "deck" ? "sheet" : "deck",
                   }))
                 }
+                onOpenImport={() => setImportOpen(true)}
+                onOpenAddCourse={() => setCourseModalOpen(true)}
+                onOpenCalibration={() => setCalibrationOpen(true)}
               />
             )}
 
@@ -1041,6 +1046,7 @@ export default function App() {
                   onBackToPlate={() => setMode("learn")}
                   onMark={handleMarkTopic}
                   onLogMistake={handleLogMistake}
+                  onOpenImport={() => setImportOpen(true)}
                 />
               )}
 
