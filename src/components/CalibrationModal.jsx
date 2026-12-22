@@ -245,7 +245,7 @@ export function CalibrationModal({
                       type="button"
                       onClick={() => update({ stance: opt.id })}
                       className={`rounded-[8px] border py-1.5 text-xs font-medium transition-colors ${
-                        (calibration.stance || "guided") === opt.id
+                        (calibration.stance || "direct") === opt.id
                           ? "border-ink bg-ink text-bg"
                           : "border-border bg-surface text-ink hover:border-border-strong"
                       }`}

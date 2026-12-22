@@ -181,7 +181,7 @@ export function getTutorVoiceMeta(toneId) {
 export const DEFAULT_CALIBRATION = {
   preset: "deep_academic",
   ...COGNITIVE_PRESETS.deep_academic.defaults,
-  stance: "guided", // "direct" | "guided" | "socratic"
+  stance: "direct", // "direct" | "guided" | "socratic"
   tone: "natural", // "natural" | "blunt" | "warm" | "plain" | "examiner"
   voiceStyle: "",
   examFormat: "theory", // "cbt" | "theory" | "viva"

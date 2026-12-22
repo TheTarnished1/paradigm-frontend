@@ -162,7 +162,7 @@ export function TutorDock({
               <>
                 <span aria-hidden="true">·</span>
                 <span className="truncate">
-                  {course.name} · {(calibration.stance || "guided").toUpperCase()}
+                  {course.name} · {(calibration.stance || "direct").toUpperCase()}
                 </span>
               </>
             )}
@@ -308,7 +308,7 @@ export function TutorDock({
                     type="button"
                     onClick={() => onUpdateCalibration?.({ stance: opt.id })}
                     className={`rounded-[6px] border py-1 font-mono text-[9.5px] transition-colors ${
-                      (calibration.stance || "guided") === opt.id
+                      (calibration.stance || "direct") === opt.id
                         ? "border-ink bg-ink text-bg"
                         : "border-border bg-surface text-muted hover:text-ink"
                     }`}

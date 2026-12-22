@@ -116,7 +116,7 @@ function buildChatPayload({
   profile = {
     preset: "deep_academic",
     density: "balanced",
-    stance: "guided",
+    stance: "direct",
     tone: "natural",
     voice_style: "",
     exam_format: "theory",
@@ -133,7 +133,7 @@ function buildChatPayload({
       : {
           preset: profile?.preset || "deep_academic",
           density: profile?.density || "balanced",
-          stance: profile?.stance || "guided",
+          stance: profile?.stance || "direct",
           tone: profile?.tone || "natural",
           voice_style: String(profile?.voice_style || "").trim().slice(0, 400),
           exam_format: profile?.exam_format || "theory",

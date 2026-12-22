@@ -99,19 +99,24 @@ export function SourceIntakeModal({
     }
 
     const lower = file.name.toLowerCase();
-    if (!lower.endsWith(".pdf") && !lower.endsWith(".txt") && !lower.endsWith(".md")) {
-      setErrorMsg("Supported formats: .pdf, .txt, .md, or photo (.png, .jpg, .webp).");
+    if (
+      !lower.endsWith(".pdf") &&
+      !lower.endsWith(".pptx") &&
+      !lower.endsWith(".txt") &&
+      !lower.endsWith(".md")
+    ) {
+      setErrorMsg("Supported formats: .pdf, .pptx, .txt, .md, or photo (.png, .jpg, .webp).");
       return;
     }
-    if (lower.endsWith(".pdf") && file.size > MAX_CLIENT_PDF_BYTES) {
-      setErrorMsg("PDF exceeds 4 MB limit. Compress the PDF or paste text directly (0 KB).");
+    if ((lower.endsWith(".pdf") || lower.endsWith(".pptx")) && file.size > MAX_CLIENT_PDF_BYTES) {
+      setErrorMsg("File exceeds 4 MB limit. Compress the deck or paste text directly (0 KB).");
       return;
     }
 
     setSelectedFile(file);
     setPhotoMeta(null);
     if (!deckTitle.trim()) {
-      const base = file.name.replace(/\.(pdf|txt|md)$/i, "").replace(/[_-]+/g, " ");
+      const base = file.name.replace(/\.(pdf|pptx|txt|md)$/i, "").replace(/[_-]+/g, " ");
       setDeckTitle(base.slice(0, 48));
     }
   };
@@ -152,7 +157,7 @@ export function SourceIntakeModal({
     }
 
     if (!selectedFile) {
-      throw new Error("Choose a .pdf, .txt, or .md file first.");
+      throw new Error("Choose a .pdf, .pptx, .txt, or .md file first.");
     }
 
     const lower = selectedFile.name.toLowerCase();
@@ -172,8 +177,12 @@ export function SourceIntakeModal({
       };
     }
 
-    // PDF goes to /api/upload (pypdf)
-    setStatusNote("Extracting page-indexed text from PDF...");
+    // PDF and PowerPoint (.pptx) go to /api/upload
+    setStatusNote(
+      lower.endsWith(".pptx")
+        ? "Extracting slide-indexed text from PowerPoint..."
+        : "Extracting page-indexed text from PDF..."
+    );
     const res = await uploadStudyFile(selectedFile);
     return {
       filename: res.filename || selectedFile.name,
@@ -214,7 +223,7 @@ export function SourceIntakeModal({
 
       // Path B: Compile into native Oris Study Plates
       const title =
-        deckTitle.trim() || material.filename.replace(/\.(pdf|txt|md|png|jpe?g|webp)$/i, "");
+        deckTitle.trim() || material.filename.replace(/\.(pdf|pptx|txt|md|png|jpe?g|webp)$/i, "");
       const subtitle = deckSubtitle.trim() || "Imported Study Notes";
 
       if (preferOfflineParse || !navigator.onLine) {
@@ -372,7 +381,7 @@ export function SourceIntakeModal({
           {/* Input Surface Tabs */}
           <div className="flex flex-wrap border-b border-border">
             {[
-              { id: "upload", label: "PDF / TXT / MD" },
+              { id: "upload", label: "PDF / PPTX / TXT" },
               { id: "photo", label: "Notebook / Board Photo" },
               { id: "paste", label: "Paste Notes (0 KB)" },
             ].map((tab) => (
@@ -399,7 +408,7 @@ export function SourceIntakeModal({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".pdf,.txt,.md,.png,.jpg,.jpeg,.webp,application/pdf,text/plain,text/markdown,image/png,image/jpeg,image/webp"
+                accept=".pdf,.pptx,.txt,.md,.png,.jpg,.jpeg,.webp,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain,text/markdown,image/png,image/jpeg,image/webp"
                 onChange={handleFileChange}
                 className="sr-only"
                 id="oris-file-upload"
@@ -410,16 +419,20 @@ export function SourceIntakeModal({
               >
                 <FileUp size={20} className="text-accent" />
                 <div className="mt-2 text-xs font-semibold text-ink">
-                  {selectedFile ? selectedFile.name : "Choose a PDF, TXT, Markdown, or Photo"}
+                  {selectedFile
+                    ? selectedFile.name
+                    : "Choose a PDF, PowerPoint (.pptx), TXT, or Photo"}
                 </div>
                 <div className="tabular mt-1 font-mono text-[10px] text-muted">
                   {selectedFile
                     ? `${Math.max(1, Math.round(selectedFile.size / 1024))} KB · ${
                         selectedFile.name.toLowerCase().endsWith(".pdf")
                           ? "Server PDF extraction"
-                          : "0 KB instant local read"
+                          : selectedFile.name.toLowerCase().endsWith(".pptx")
+                            ? "Server slide extraction"
+                            : "0 KB instant local read"
                       }`
-                    : "PDF max 4 MB · TXT/MD parsed instantly in browser"}
+                    : "PDF / PPTX max 4 MB · TXT/MD parsed instantly in browser"}
                 </div>
               </label>
             </div>

@@ -186,7 +186,7 @@ export function FeynmanPlate({
       profile: {
         preset: calibration?.preset || "deep_academic",
         density: calibration?.density || "balanced",
-        stance: calibration?.stance || "guided",
+        stance: calibration?.stance || "direct",
         tone: calibration?.tone || "natural",
         voice_style: String(calibration?.voiceStyle || "").trim().slice(0, 400),
         exam_format: calibration?.examFormat || "theory",
